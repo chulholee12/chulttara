@@ -166,10 +166,14 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
     );
     for (const width of [["35"], ["35", "105"], ["35", "32"], ["0", "80"]])
       await call("stories", "member", { ...multi, width }, 400);
-    await call("stories", "member", multi);
+    for (const position of [["2"], ["-1", "5"], ["66", "0"], ["1.5", "4"]])
+      await call("stories", "member", { ...multi, position }, 400);
+    await call("stories", "member", { ...multi, position: ["23", "0"] });
     const [entry] = await (await call("stories")).json();
     assert.equal(entry.images, 2);
     assert.deepEqual(entry.widths, [35, 80]);
+    assert.deepEqual(entry.positions, [23, 0]);
+    assert.match(storyBody(entry), /width-35 tens-2 units-3/);
     assert.match(storyBody(entry), /width-35.*width-80/);
     const [own] = await (await call("my-stories", "member")).json();
     assert.equal(storyBody(entry), storyBody(own));
@@ -186,10 +190,16 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
       content: "수정\uFFFC끝",
       photo: "1",
       width: "55",
+      position: "45",
     };
     await call("stories", "member", { ...edit, photo: "4" }, 400);
     const result = await (await call("stories", "member", edit)).json();
     assert.deepEqual(result.widths, [55]);
+    assert.deepEqual(result.positions, [45]);
+    assert.deepEqual(
+      (await (await call("my-stories", "member")).json())[0].positions,
+      [45],
+    );
     assert.deepEqual(
       (await (await call("my-stories", "member")).json())[0].widths,
       [55],

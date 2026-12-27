@@ -14,15 +14,50 @@ function storyParts(row) {
   return parts;
 }
 
+// Place images on a percentage grid, reserving enough room for later siblings.
+function layout(widths, positions) {
+  const starts = [];
+  for (let first = 0; first < widths.length;) {
+    let end = first,
+      remaining = 0;
+    while (
+      end < widths.length &&
+      (end === first || remaining + widths[end] <= 100)
+    )
+      remaining += widths[end++];
+    let left = 0,
+      centered = Math.round((100 - remaining) / 2);
+    for (let i = first; i < end; i++) {
+      const start = Math.max(
+        left,
+        Math.min(100 - remaining, positions[i] ?? centered),
+      );
+      starts.push(start);
+      left = start + widths[i];
+      centered += widths[i];
+      remaining -= widths[i];
+    }
+    first = end;
+  }
+  return starts;
+}
+function placement(width, start) {
+  return `story-image width-${width} tens-${Math.floor(start / 10)} units-${start % 10}`;
+}
+
 export function storyBody(row) {
   const url = "/api/image?id=" + encodeURIComponent(row.id);
   return storyParts(row)
     .map((part) => {
       if (typeof part === "string") return "<p>" + esc(part) + "</p>";
-      const images = part.map((i) => {
-        const width = Number(row.widths?.[i]) || 100;
+      const widths = part.map((i) => Number(row.widths?.[i]) || 100);
+      const starts = layout(
+        widths,
+        part.map((i) => row.positions?.[i]),
+      );
+      const images = part.map((i, index) => {
         const suffix = i === "cover" ? "" : "&amp;position=" + i;
-        return `<span class="story-image width-${width}"><img loading="lazy" alt="여행 사진" src="${url}${suffix}"></span>`;
+        return `<span class="${placement(widths[index], starts[index])}"><img loading="lazy" alt="여행 사진" src="${url}${suffix}"></span>`;
       });
       return '<span class="photo-strip">' + images.join("") + "</span>";
     })
@@ -87,7 +122,7 @@ export function writer(root, compress, refresh, row, cancel) {
     <label>여행 지역<input name="region" placeholder="예) 강원 강릉시" required maxlength="40"></label>
     <label>제목<input name="title" required maxlength="80"></label>
     <div>여행 이야기 · 최대 3,000자</div>
-    <p>사진 파일을 본문에 끌어 놓으세요. 사진을 끌면 위치가 바뀌고, 테두리의 점을 끌면 크기가 바뀝니다.</p>
+    <p>사진 파일을 본문에 끌어 놓으세요. 사진을 좌우로 끌어 원하는 위치에 놓고, 테두리의 점으로 크기를 조절하세요.</p>
     <div class="story-body" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="여행 이야기" data-placeholder="여행 이야기를 입력하세요."></div>
     <input type="file" multiple accept="image/jpeg,image/png,image/webp" style="display:none">
     <button type="button" class="outline">사진 추가</button> <span class="photo-count"></span> · 장당 20MB 이하
@@ -178,7 +213,7 @@ export function writer(root, compress, refresh, row, cancel) {
       height: height + "px",
     });
     document.body.append(indicator);
-    return { target, before, range };
+    return { target, before, range, x };
   }
   body.ondragover = (event) => {
     event.preventDefault();
@@ -199,9 +234,51 @@ export function writer(root, compress, refresh, row, cancel) {
     event.preventDefault();
     const img = event.currentTarget;
     img.setPointerCapture(event.pointerId);
-    let preview, drop, scrollFrame;
+    const strip = figure.parentElement;
+    const rect = strip.getBoundingClientRect();
+    const original = figure.getBoundingClientRect();
+    const grab = (event.clientX - original.left) / original.width;
+    const state = photos.get(figure);
+    const width = Number(state.slider.value);
+    const position = state.position;
+    const movingWidth = width === 100 ? 60 : width;
+    const startY = event.clientY + window.scrollY;
+    let preview,
+      drop,
+      scrollFrame,
+      horizontal = false;
+    function restore() {
+      state.position = position;
+      state.resize(width);
+    }
     function track(x, y) {
+      const over = document.elementFromPoint(x, y);
+      const within = over?.closest(".story-photo");
+      const bounds = strip.getBoundingClientRect();
+      const sameLine =
+        (y >= bounds.top && y <= bounds.bottom) ||
+        Math.abs(y + window.scrollY - startY) < 18;
+      if (
+        sameLine &&
+        x >= bounds.left - 16 &&
+        x <= bounds.right + 16 &&
+        (!within || within === figure)
+      ) {
+        horizontal = true;
+        preview.hidden = true;
+        indicator.remove();
+
+        state.position = Math.round(
+          ((x - bounds.left) / rect.width) * 100 - grab * movingWidth,
+        );
+        state.resize(movingWidth);
+        return;
+      }
+      if (horizontal) restore();
+      horizontal = false;
+      preview.hidden = false;
       drop = destination(x, y);
+
       const speed = y < 40 ? -12 : y > window.innerHeight - 40 ? 12 : 0;
       if (!speed || !body.isConnected) return;
       const last = window.scrollY;
@@ -233,10 +310,18 @@ export function writer(root, compress, refresh, row, cancel) {
       indicator.remove();
       img.onpointermove = img.onpointerup = img.onlostpointercapture = null;
     }
-    img.onlostpointercapture = cleanup;
+    img.onlostpointercapture = () => {
+      if (horizontal) restore();
+      cleanup();
+    };
     img.onpointerup = () => {
       img.releasePointerCapture(event.pointerId);
       cleanup();
+      if (horizontal) {
+        state.position = state.start;
+        selectPhoto(figure);
+        return;
+      }
       if (!drop || drop.target === figure) return;
       const old = figure.parentElement;
       const group = old.parentElement;
@@ -247,7 +332,12 @@ export function writer(root, compress, refresh, row, cancel) {
         else target.after(figure);
         if (old !== strip) fit(strip);
       } else {
+        state.resize(movingWidth);
+        state.position = Math.round(
+          ((drop.x - rect.left) / rect.width) * 100 - grab * movingWidth,
+        );
         range.insertNode(groupOf([figure]));
+        state.position = state.start;
       }
       if (!old.childElementCount) group.remove();
       else if (old !== figure.parentElement) selectPhoto(old.firstElementChild);
@@ -279,6 +369,7 @@ export function writer(root, compress, refresh, row, cancel) {
   function selectPhoto(figure) {
     const strip = figure.parentElement;
     const group = strip.parentElement;
+    arrange(strip);
     body.querySelector(".selected")?.classList.remove("selected");
     strip.querySelector(".selected")?.classList.remove("selected");
     figure.classList.add("selected");
@@ -287,11 +378,27 @@ export function writer(root, compress, refresh, row, cancel) {
     split.hidden = !figure.previousElementSibling;
     group.append(controls);
   }
+  function arrange(strip) {
+    const figures = [...strip.children];
+    const states = figures.map((item) => photos.get(item));
+    const widths = states.map((item) => Number(item.slider.value));
+    const starts = layout(
+      widths,
+      states.map((item) => item.position),
+    );
+    figures.forEach((item, i) => {
+      states[i].start = starts[i];
+      item.className =
+        "story-photo " +
+        placement(widths[i], starts[i]) +
+        (item.classList.contains("selected") ? " selected" : "");
+    });
+  }
   function fit(strip) {
     const width = Math.floor(20 / strip.childElementCount) * 5;
     for (const item of strip.children) photos.get(item).resize(width);
   }
-  function picture(blob, width = 100) {
+  function picture(blob, width = 100, position) {
     const figure = document.createElement("span");
     figure.draggable = false;
     const img = new Image();
@@ -317,10 +424,7 @@ export function writer(root, compress, refresh, row, cancel) {
     const value = document.createElement("span");
     function resize(size) {
       slider.value = size;
-      figure.className =
-        "story-photo story-image width-" +
-        slider.value +
-        (figure.classList.contains("selected") ? " selected" : "");
+      if (figure.parentElement) arrange(figure.parentElement);
       value.textContent = slider.value + "%";
       slider.setAttribute("aria-valuetext", "본문 너비의 " + value.textContent);
     }
@@ -398,7 +502,7 @@ export function writer(root, compress, refresh, row, cancel) {
     });
     controls.append("크기", slider, value, append, split, remove);
 
-    photos.set(figure, { blob, slider, resize, controls, split });
+    photos.set(figure, { blob, slider, resize, controls, split, position });
     return figure;
   }
   function precedingGroup(range) {
@@ -453,6 +557,15 @@ export function writer(root, compress, refresh, row, cancel) {
         const fragment = document.createDocumentFragment();
         fragment.append(group, anchor);
         range.insertNode(fragment);
+        if (drop && figures.length === 1) {
+          const bounds = group.firstElementChild.getBoundingClientRect();
+          const item = photos.get(figures[0]);
+          item.position = Math.round(
+            ((drop.x - bounds.left) / bounds.width) * 100 - 30,
+          );
+          item.resize(60);
+          item.position = item.start;
+        }
       }
       range.setStart(anchor, 1);
       range.collapse(true);
@@ -477,7 +590,11 @@ export function writer(root, compress, refresh, row, cancel) {
       if (typeof part === "string") body.append(part);
       else
         body.append(
-          groupOf(part.map((i) => picture(String(i), row.widths?.[i]))),
+          groupOf(
+            part.map((i) =>
+              picture(String(i), row.widths?.[i], row.positions?.[i]),
+            ),
+          ),
           "\u200B",
         );
     }
@@ -537,6 +654,7 @@ export function writer(root, compress, refresh, row, cancel) {
     for (const figure of pictures()) {
       const { blob: item, slider } = photos.get(figure);
       data.append("width", slider.value);
+      data.append("position", photos.get(figure).start);
       if (typeof item === "string") data.append("photo", item);
       else data.append("photo", item, "photo.jpg");
     }

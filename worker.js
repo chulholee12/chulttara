@@ -2,6 +2,13 @@ import { authenticate, localIdentity } from "./auth.js";
 import { DurableObject } from "cloudflare:workers";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import items from "./public/data/items.json";
+function readLayout(row) {
+  const layout = JSON.parse(row.widths ?? "[]");
+  // Older posts stored only an array of widths.
+  return Array.isArray(layout)
+    ? { ...row, widths: layout, positions: [] }
+    : { ...row, ...layout };
+}
 export class Store extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -176,7 +183,7 @@ export class Store extends DurableObject {
         before,
       )
       .toArray()
-      .map((row) => ({ ...row, widths: JSON.parse(row.widths ?? "[]") }));
+      .map(readLayout);
   }
   myStories(user) {
     return this.sql
@@ -185,9 +192,19 @@ export class Store extends DurableObject {
         user,
       )
       .toArray()
-      .map((row) => ({ ...row, widths: JSON.parse(row.widths ?? "[]") }));
+      .map(readLayout);
   }
-  saveStory(id, user, region, title, content, photos, editing, widths) {
+  saveStory(
+    id,
+    user,
+    region,
+    title,
+    content,
+    photos,
+    editing,
+    widths,
+    positions,
+  ) {
     return this.storage.transactionSync(() => {
       if (editing) {
         if (
@@ -215,7 +232,7 @@ export class Store extends DurableObject {
       this.sql.exec(
         "INSERT OR REPLACE INTO story_layout(story,widths) VALUES(?,?)",
         id,
-        JSON.stringify(widths),
+        JSON.stringify({ widths, positions }),
       );
       photos.forEach((photo, index) => {
         this.sql.exec(
@@ -477,6 +494,16 @@ export default {
               ))
           )
             return json({}, 400);
+          const positions = form.getAll("position").map(Number);
+          if (
+            positions.length &&
+            (positions.length !== photos.length ||
+              widths.length !== photos.length ||
+              positions.some(
+                (x, i) => !Number.isInteger(x) || x < 0 || x + widths[i] > 100,
+              ))
+          )
+            return json({}, 400);
           const status = await db.saveStory(
             storyId,
             user,
@@ -486,6 +513,7 @@ export default {
             photos,
             editing,
             widths,
+            positions,
           );
           if (status !== 200) return json({}, status);
           if (editing)
@@ -494,6 +522,7 @@ export default {
               title,
               content,
               widths,
+              positions,
               images: photos.length,
               photo: 0,
             });
