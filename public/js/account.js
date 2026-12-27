@@ -1,0 +1,46 @@
+import { $, api, catalog } from "./common.js";
+import { esc, path } from "./model.js";
+async function load() {
+  const s = await api("session");
+  const page = s.admin ? "/admin/" : "/member/";
+  if (!s.user || location.pathname !== page) {
+    location.replace(s.user ? page : "/auth/");
+    return;
+  }
+  $("heading").textContent = s.admin ? "관리자 페이지" : "마이페이지";
+  $("email").textContent = s.email;
+  $("logout").onclick = async () => {
+    try {
+      if (s.local) await api("logout", {});
+      location.replace(s.access ? "/cdn-cgi/access/logout" : "/");
+    } catch {
+      $("notice").textContent = "로그아웃하지 못했습니다. 다시 시도해 주세요.";
+    }
+  };
+  $("links").innerHTML = s.admin
+    ? '<a href="/#covers">계절 사진 관리</a><a href="/?admin=1">여행지 설명 관리</a><a href="/#stories">여행기 관리</a><a href="/?orders=1">주문 및 배송 관리</a>'
+    : '<a href="/#stories">여행기 쓰기</a><a href="/?orders=1">내 주문 및 배송 조회</a>';
+  if (s.admin) return;
+  const [items, stories] = await Promise.all([catalog(), api("my-stories")]);
+  $("personal").innerHTML =
+    "<h2>저장한 여행지</h2>" +
+    (items
+      .filter((i) => s.saved.includes(i.id))
+      .map((i) => `<a href="${path(i)}">${esc(i.place)} ↗</a>`)
+      .join("") || "아직 저장한 여행지가 없습니다.") +
+    "<h2>내 여행기 · 최근 30개</h2>" +
+    (stories
+      .map(
+        (i) =>
+          `<details><summary>${esc(i.region)} · ${esc(i.title)}</summary>${i.photo ? '<img loading="lazy" src="/api/image?id=' + encodeURIComponent(i.id) + '" alt="여행 사진">' : ""}<p>${esc(i.content)}</p></details>`,
+      )
+      .join("") || "아직 작성한 여행기가 없습니다.");
+}
+load().catch(
+  () =>
+    ($("notice").textContent =
+      "계정 정보를 불러오지 못했습니다. 새로고침해 주세요."),
+);
+window.onpageshow = (e) => {
+  if (e.persisted) location.reload();
+};

@@ -39,6 +39,18 @@
           >
             ☰
           </button>
+          <div class="account-menu">
+            <a class="primary" id="account" href="/auth/">로그인</a>
+            <form id="quickLogin" method="post" hidden aria-label="로그인">
+              <div><strong>로그인</strong><button type="button" id="closeLogin" aria-label="로그인 창 닫기">×</button></div>
+              <label>이메일<input name="email" type="email" placeholder="name@example.com" autocomplete="username" maxlength="254" required></label>
+              <label>비밀번호<input name="password" type="password" autocomplete="current-password" placeholder="비밀번호 입력" minlength="12" maxlength="128" required></label>
+              <output role="status"></output>
+              <button type="submit" class="primary">로그인</button>
+              <div><a href="/auth/#forgot">비밀번호 찾기</a><a href="/auth/#signup">회원가입</a></div>
+              <a id="quickAccess" href="/login/" hidden>기존 Cloudflare Access로 로그인</a>
+            </form>
+          </div>
         </div>
       </div>
       <nav class="mobile-nav" id="mobileNav" aria-label="모바일 메뉴">

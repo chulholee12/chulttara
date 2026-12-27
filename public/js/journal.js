@@ -103,7 +103,7 @@ export function journal(account, current) {
     connect($("writer").querySelector("form"), "stories", () => list());
   } else
     $("writer").innerHTML = account.enabled
-      ? '<a href="/login/">로그인하고 여행기 쓰기 →</a>'
+      ? '<a href="/auth/">로그인하고 여행기 쓰기 →</a>'
       : "로그인 서비스 설정 후 여행기를 쓸 수 있습니다.";
   const entries = $("entries"),
     more = $("moreStories");

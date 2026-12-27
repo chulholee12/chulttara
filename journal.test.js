@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 
 test("계절 사진과 여행기 저장 및 권한", async (t) => {
   const script = readFileSync("worker.js", "utf8")
+    .replace("./auth.js", new URL("./auth.js", import.meta.url).href)
     .replace(/^import .* from "(jose|\.\/public\/data\/items.json)";$/gm, "")
     .replace(
       /async function identity[\s\S]*?const json =/,
@@ -14,6 +15,7 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
   t.after(() => db.close());
   const sql = {
     exec(query, ...args) {
+      if (query.startsWith("CREATE TABLE")) return db.exec(query);
       const statement = db.prepare(query);
       const rows = statement.all(...args);
       return {
@@ -85,4 +87,88 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
   await call("remove-story", "other", { id: row.id }, 403);
   await call("remove-story", "member", { id: row.id });
   await call("image?id=" + row.id, null, null, 404);
+
+  await t.test("사이트 계정 가입, 권한 분리, 로그아웃", async () => {
+    env.ADMIN_EMAIL = "admin@example.com";
+    env.ADMIN_PASSWORD = "test password for admin";
+    const email = "member@example.com",
+      password = "test user password";
+    let cookie = "";
+    async function request(path, body, status) {
+      const res = await mf.dispatchFetch("http://localhost" + path, {
+        method: body ? "POST" : "GET",
+        body: body ? JSON.stringify(body) : undefined,
+        headers: {
+          origin: "http://localhost",
+          "content-type": "application/json",
+          cookie,
+        },
+      });
+      assert.equal(res.status, status, path);
+      return res;
+    }
+    const sent = [];
+    t.mock.method(globalThis, "fetch", async (url, opts) => {
+      assert.equal(url, "https://api.resend.com/emails");
+      sent.push(JSON.parse(opts.body));
+      if (sent.at(-1).to[0] === "fail@example.com")
+        return new Response(null, { status: 503 });
+      return Response.json({ id: "test" });
+    });
+    await request("/api/signup", { email }, 503);
+    env.RESEND_API_KEY = "test";
+    env.MAIL_FROM = "test@example.org";
+    await request("/api/signup", { email: env.ADMIN_EMAIL }, 200);
+    await request("/api/forgot", { email: "missing@example.com" }, 200);
+    assert.equal(sent.length, 0);
+    await request("/api/signup", { email: "fail@example.com" }, 503);
+    await request("/api/signup", { email: "expired@example.com" }, 200);
+    const expired = sent.at(-1).text.match(/#verify=([a-f0-9]+)/)[1];
+    db.exec("UPDATE account_links SET expires=0");
+    await request("/api/verify", { token: expired, password }, 400);
+    assert.equal(store.member("expired@example.com"), undefined);
+    await request("/api/signup", { email }, 200);
+    const token = sent.at(-1).text.match(/#verify=([a-f0-9]+)/)[1];
+    assert.equal(store.member(email), undefined);
+    await request("/api/reset", { token, password }, 400);
+    await request("/api/verify", { token, password, admin: true }, 200);
+    await request("/api/verify", { token, password }, 400);
+    await request("/api/signup", { email }, 200);
+    assert.doesNotMatch(sent.at(-1).text, /#verify/);
+    await request("/api/signin", { email, password: env.ADMIN_PASSWORD }, 401);
+    const login = await request("/api/signin", { email, password }, 200);
+    cookie = login.headers.get("set-cookie").split(";")[0];
+    assert.equal(
+      (await request("/admin/", null, 302)).headers.get("location"),
+      "http://localhost/member/",
+    );
+    await request("/api/cover", {}, 403);
+    await request("/api/forgot", { email }, 200);
+    const reset = sent.at(-1).text.match(/#reset=([a-f0-9]+)/)[1];
+    const replacement = "replacement password";
+    await request("/api/reset", { token: reset, password: replacement }, 200);
+    await request("/api/my-stories", null, 401);
+    await request("/api/reset", { token: reset, password }, 400);
+    await request("/api/signin", { email, password }, 401);
+    const fresh = await request(
+      "/api/signin",
+      { email, password: replacement },
+      200,
+    );
+    cookie = fresh.headers.get("set-cookie").split(";")[0];
+    await request("/api/logout", {}, 200);
+    await request("/api/my-stories", null, 401);
+    const adminLogin = await request(
+      "/api/signin",
+      { email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD },
+      200,
+    );
+    cookie = adminLogin.headers.get("set-cookie").split(";")[0];
+    assert.equal(
+      (await request("/member/", null, 302)).headers.get("location"),
+      "http://localhost/admin/",
+    );
+    env.ADMIN_PASSWORD = "rotated test password";
+    await request("/api/my-stories", null, 401);
+  });
 });

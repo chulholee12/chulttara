@@ -1,3 +1,4 @@
+import { authenticate, localIdentity } from "./auth.js";
 import { DurableObject } from "cloudflare:workers";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import items from "./public/data/items.json";
@@ -8,6 +9,112 @@ export class Store extends DurableObject {
     this.sql.exec(
       "CREATE TABLE IF NOT EXISTS journal (id TEXT PRIMARY KEY, owner TEXT, region TEXT, title TEXT, content TEXT, photo BLOB)",
     );
+    this.sql.exec(
+      "CREATE TABLE IF NOT EXISTS members(email TEXT PRIMARY KEY,id TEXT UNIQUE,salt TEXT,hash TEXT); CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,profile TEXT,expires INTEGER); CREATE TABLE IF NOT EXISTS attempts(key TEXT PRIMARY KEY,n INTEGER,expires INTEGER)",
+    );
+    this.sql.exec(
+      "CREATE TABLE IF NOT EXISTS account_links(token TEXT PRIMARY KEY,email TEXT,purpose TEXT,expires INTEGER)",
+    );
+  }
+  issueLink(token, email, purpose) {
+    const now = Date.now();
+    this.sql.exec("DELETE FROM account_links WHERE expires<=?", now);
+    this.sql.exec(
+      "INSERT INTO account_links VALUES(?,?,?,?)",
+      token,
+      email,
+      purpose,
+      now + 15 * 60000,
+    );
+  }
+  linkEmail(token, purpose) {
+    return this.sql
+      .exec(
+        "SELECT email FROM account_links WHERE token=? AND purpose=? AND expires>?",
+        token,
+        purpose,
+        Date.now(),
+      )
+      .toArray()[0]?.email;
+  }
+  finishLink(token, purpose, salt, hash) {
+    const email = this.linkEmail(token, purpose);
+    if (!email) return false;
+    this.sql.exec("DELETE FROM account_links WHERE email=?", email);
+    if (purpose === "verify") return !!this.register(email, salt, hash);
+    const member = this.member(email);
+    if (!member) return false;
+    this.sql.exec(
+      "UPDATE members SET salt=?,hash=? WHERE email=?",
+      salt,
+      hash,
+      email,
+    );
+    this.sql.exec(
+      "DELETE FROM sessions WHERE json_extract(profile,'$.sub')=?",
+      member.id,
+    );
+    return true;
+  }
+  allowAuth(ip, email, limit) {
+    const now = Date.now();
+    this.sql.exec("DELETE FROM attempts WHERE expires<=?", now);
+    for (const [key, max] of [
+      ["ip:" + ip, 40],
+      ["email:" + email, limit],
+    ]) {
+      const { n } = this.sql
+        .exec(
+          "INSERT INTO attempts VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET n=n+1 RETURNING n",
+          key,
+          now + 600000,
+        )
+        .toArray()[0];
+      if (n > max) return false;
+    }
+    return true;
+  }
+  register(email, salt, hash) {
+    return this.sql.exec(
+      "INSERT OR IGNORE INTO members VALUES(?,?,?,?)",
+      email,
+      "member:" + crypto.randomUUID(),
+      salt,
+      hash,
+    ).rowsWritten;
+  }
+  member(email) {
+    return this.sql
+      .exec("SELECT * FROM members WHERE email=?", email)
+      .toArray()[0];
+  }
+  startSession(key, user, expires, old, hash) {
+    if (!user.admin && this.member(user.email)?.hash !== hash) return false;
+    this.sql.exec(
+      "DELETE FROM sessions WHERE expires<=? OR token=?",
+      Date.now(),
+      old,
+    );
+    this.sql.exec(
+      "INSERT INTO sessions VALUES(?,?,?)",
+      key,
+      JSON.stringify(user),
+      expires,
+    );
+    return true;
+  }
+  readSession(key) {
+    const row = this.sql
+      .exec(
+        "SELECT profile FROM sessions WHERE token=? AND expires>?",
+        key,
+        Date.now(),
+      )
+      .toArray()[0];
+    return row ? JSON.parse(row.profile) : null;
+  }
+  endSession(key) {
+    this.sql.exec("DELETE FROM sessions WHERE token=?", key);
   }
   covers() {
     return this.sql
@@ -22,6 +129,14 @@ export class Store extends DurableObject {
         user,
         Number(admin),
         before,
+      )
+      .toArray();
+  }
+  myStories(user) {
+    return this.sql
+      .exec(
+        "SELECT id,region,title,content,photo IS NOT NULL AS photo FROM journal WHERE owner=? ORDER BY id DESC LIMIT 30",
+        user,
       )
       .toArray();
   }
@@ -110,17 +225,31 @@ export default {
       route = url.pathname.slice(5);
     if (
       !url.pathname.startsWith("/api/") &&
-      !url.pathname.startsWith("/login/")
+      !/^\/(login|admin|member)\//.test(url.pathname)
     )
       return env.ASSETS.fetch(req);
     const db = env.STORE.getByName("chulttara");
     if (route === "edits") return json((await db.get("edits")) || {});
-    const who = await identity(req, env),
+    if (
+      url.pathname.startsWith("/api/") &&
+      ["signup", "verify", "forgot", "reset", "signin", "logout"].includes(
+        route,
+      )
+    )
+      return authenticate(req, db, env, route);
+    const local = await localIdentity(req, db, env);
+    const who = local || (await identity(req, env)),
       user = who?.sub,
-      admin = !!user && who.email === env.ADMIN_EMAIL;
+      admin = local ? local.admin : !!user && who.email === env.ADMIN_EMAIL;
+    const home = admin ? "/admin/" : "/member/";
+    if (/^\/(admin|member)\//.test(url.pathname)) {
+      if (!user || url.pathname !== home)
+        return Response.redirect(url.origin + (user ? home : "/auth/"), 302);
+      return env.ASSETS.fetch(new Request(new URL("/account/", url)));
+    }
     if (url.pathname.startsWith("/login/"))
       return user
-        ? Response.redirect(url.origin + "/")
+        ? Response.redirect(url.origin + home, 302)
         : new Response("Cloudflare Access 로그인 설정을 확인하세요.", {
             status: 401,
           });
@@ -229,12 +358,16 @@ export default {
       return json({
         user: !!user,
         admin,
-        enabled: !!(env.ACCESS_ISSUER && env.ACCESS_AUD),
+        enabled: true,
+        email: who?.email,
+        local: !!local,
+        access: !!(env.ACCESS_ISSUER && env.ACCESS_AUD),
         saved: user ? (await db.get("saved:" + user)) || [] : [],
         products: live ? products : [],
         live,
       });
     if (!user) return json({}, 401);
+    if (route === "my-stories") return json(await db.myStories(user));
     if (route === "orders") {
       const orders = await db.orders(admin ? null : user);
       for (const order of orders

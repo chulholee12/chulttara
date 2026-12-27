@@ -1,10 +1,11 @@
 {
   "name": "lucky-waterfall-7b8a",
   "compatibility_date": "2026-12-27",
+  "compatibility_flags": ["nodejs_compat"],
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*", "/login/*"],
+    "run_worker_first": ["/api/*", "/login/*", "/member/*", "/admin/*"],
   },
   "routes": [{ "pattern": "chulttara.com", "custom_domain": true }],
   "main": "worker.js",

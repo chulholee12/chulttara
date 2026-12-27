@@ -39,6 +39,18 @@
           >
             ☰
           </button>
+          <div class="account-menu">
+            <a class="primary" id="account" href="/auth/">로그인</a>
+            <form id="quickLogin" method="post" hidden aria-label="로그인">
+              <div><strong>로그인</strong><button type="button" id="closeLogin" aria-label="로그인 창 닫기">×</button></div>
+              <label>이메일<input name="email" type="email" placeholder="name@example.com" autocomplete="username" maxlength="254" required></label>
+              <label>비밀번호<input name="password" type="password" autocomplete="current-password" placeholder="비밀번호 입력" minlength="12" maxlength="128" required></label>
+              <output role="status"></output>
+              <button type="submit" class="primary">로그인</button>
+              <div><a href="/auth/#forgot">비밀번호 찾기</a><a href="/auth/#signup">회원가입</a></div>
+              <a id="quickAccess" href="/login/" hidden>기존 Cloudflare Access로 로그인</a>
+            </form>
+          </div>
         </div>
       </div>
       <nav class="mobile-nav" id="mobileNav" aria-label="모바일 메뉴">
@@ -104,7 +116,7 @@
             ><button class="chip" data-filter="휴식">휴식</button>
           </div>
         </div>
-        <div class="tools"><select id="month" aria-label="제철 달력"><option value="0">월별 추천</option><option value="1">1월</option><option value="2">2월</option><option value="3">3월</option><option value="4">4월</option><option value="5">5월</option><option value="6">6월</option><option value="7">7월</option><option value="8">8월</option><option value="9">9월</option><option value="10">10월</option><option value="11">11월</option><option value="12">12월</option></select><select id="region" aria-label="지역"><option value="">전국</option></select><button class="outline" id="reset">전체 보기</button><button class="outline" id="map">지역별 지도</button><span id="total" role="status"></span><span id="account"></span></div><details id="calendar"></details><div id="atlas" hidden></div>
+        <div class="tools"><select id="month" aria-label="제철 달력"><option value="0">월별 추천</option><option value="1">1월</option><option value="2">2월</option><option value="3">3월</option><option value="4">4월</option><option value="5">5월</option><option value="6">6월</option><option value="7">7월</option><option value="8">8월</option><option value="9">9월</option><option value="10">10월</option><option value="11">11월</option><option value="12">12월</option></select><select id="region" aria-label="지역"><option value="">전국</option></select><button class="outline" id="reset">전체 보기</button><button class="outline" id="map">지역별 지도</button><span id="total" role="status"></span></div><details id="calendar"></details><div id="atlas" hidden></div>
         <div class="cards" id="cards">
           <noscript><a href="/guide/1/">월정사 전나무숲길</a> <a href="/guide/2/">논산딸기축제 행사장</a> <a href="/guide/3/">온양온천지구</a> <a href="/guide/4/">망상해수욕장</a> <a href="/guide/5/">여좌천 로망스다리</a> <a href="/guide/6/">정선아리랑시장</a> <a href="/guide/7/">죽녹원</a> <a href="/guide/8/">낙산해수욕장</a> <a href="/guide/9/">영천공설시장</a> <a href="/guide/10/">백담계곡</a> <a href="/guide/11/">오색약수터</a> <a href="/guide/12/">청송사과축제 행사장</a> <a href="/guide/13/">안동 하회마을</a></noscript>
         </div>

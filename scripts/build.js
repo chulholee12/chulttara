@@ -20,7 +20,7 @@ let index = template
   )
   .replace(
     "<!--controls-->",
-    `<div class="tools"><select id="month" aria-label="제철 달력"><option value="0">월별 추천</option>${Array.from({ length: 12 }, (_, i) => '<option value="' + (i + 1) + '">' + (i + 1) + "월</option>").join("")}</select><select id="region" aria-label="지역"><option value="">전국</option></select><button class="outline" id="reset">전체 보기</button><button class="outline" id="map">지역별 지도</button><span id="total" role="status"></span><span id="account"></span></div><details id="calendar"></details><div id="atlas" hidden></div>`,
+    `<div class="tools"><select id="month" aria-label="제철 달력"><option value="0">월별 추천</option>${Array.from({ length: 12 }, (_, i) => '<option value="' + (i + 1) + '">' + (i + 1) + "월</option>").join("")}</select><select id="region" aria-label="지역"><option value="">전국</option></select><button class="outline" id="reset">전체 보기</button><button class="outline" id="map">지역별 지도</button><span id="total" role="status"></span></div><details id="calendar"></details><div id="atlas" hidden></div>`,
   )
   .replace(
     "<!--links-->",

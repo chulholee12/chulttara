@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>로그인 · 회원가입 | 철따라</title>
+    <link rel="stylesheet" href="/css/style.css" />
+  </head>
+  <body class="portal">
+    <main>
+      <a class="brand" href="/"
+        ><span class="symbol"></span
+        ><span class="wordmark">CHULTTARA<small>철따라</small></span></a
+      >
+      <h1 id="heading">로그인</h1>
+      <form id="credentials" method="post">
+        <label
+          >이메일<input
+            name="email"
+            type="email"
+            autocomplete="username"
+            required
+            maxlength="254"
+            placeholder="name@example.com"
+        /></label>
+        <label
+          >비밀번호<input
+            name="password"
+            type="password"
+            autocomplete="current-password"
+            required
+            minlength="12"
+            maxlength="128"
+            placeholder="12~128자"
+        /></label>
+        <label id="repeat" hidden
+          >비밀번호 확인<input
+            name="confirm"
+            type="password"
+            autocomplete="new-password"
+        /></label>
+        <p id="notice" role="status"></p>
+        <button class="primary">로그인</button>
+      </form>
+      <a id="switch" href="#signup">처음이신가요? 회원가입</a>
+      <a id="forgot" href="#forgot">비밀번호 찾기</a>
+      <a id="access" href="/login/" hidden
+        >기존 Cloudflare Access 계정으로 로그인</a
+      >
+    </main>
+    <script type="module" src="/js/auth.js"></script>
+  </body>
+</html>

@@ -26,13 +26,29 @@ npm run dev
 
 Cloudflare Workers의 STORE는 SQLite 기반 Durable Object입니다. wrangler.jsonc의 기존 운영 도메인은 chulttara.com입니다. 별도 시험 배포 시 운영 경로를 제외하고 다른 Worker 이름과 별도 Access 앱, 테스트 결제 키를 사용합니다. www 도메인 연결과 대표 주소 리디렉션은 DNS 관리 화면에서 별도로 확인합니다.
 
-Cloudflare Access에서 /login/* 경로에 인증 앱을 연결하고 로그인 쿠키를 /api/에서도 사용할 수 있게 구성합니다. 허용한 인증 제공자의 계정으로 로그인합니다. 자체 비밀번호 가입 폼은 없습니다. 운영 비밀값은 Worker secrets, 로컬 값은 Git에서 제외한 .dev.vars에 설정합니다.
+홈 상단 로그인 → 회원가입에서 이메일을 입력하고, 인증 메일의 링크에서 비밀번호(12~128자)를 설정하면 가입됩니다. 로그인 → 비밀번호 찾기에서 재설정 메일을 요청합니다. 두 링크 모두 15분 내 한 번만 사용 가능하며 비밀번호를 재설정하면 해당 회원의 모든 로그인 세션이 종료됩니다. 사이트 계정은 기존 Access 계정과 별개이며 저장 목록과 주문도 분리됩니다. 이 기능은 자체 회원 계정용입니다. 관리자 비밀번호는 ADMIN_PASSWORD를 교체하고 Access 계정은 인증 제공자에서 복구합니다. 로그인 세션은 7일이며 HTTPS 또는 localhost에서 이용합니다. 운영 전 Workers CPU 한도가 scrypt 처리에 충분한지 확인합니다.
+
+Resend에서 발송 도메인을 인증하고 발송용 API 키를 생성합니다. MAIL_FROM은 인증된 발신 주소입니다. 예를 들어 noreply@chulttara.com을 사용합니다. 메일 설정이 없으면 가입과 복구 요청은 중지되고 기존 로그인은 계속 가능합니다. 메일 링크의 기본 주소는 https://chulttara.com 입니다. 별도 시험 환경에서는 SITE_ORIGIN을 끝에 슬래시가 없는 테스트 사이트 주소로 지정합니다.
+
+회원은 /member/ 에서 저장한 여행지와 내 여행기를 확인합니다. 관리자 이메일은 가입 전에 예약하세요. 운영에서는 아래 명령으로 비밀값을 각각 입력하고 로컬에서는 .dev.vars에 설정합니다. 일반 회원가입으로 관리자 권한을 부여하지 않습니다.
+
+```sh
+npx wrangler secret put RESEND_API_KEY
+npx wrangler secret put MAIL_FROM
+npx wrangler secret put ADMIN_EMAIL
+npx wrangler secret put ADMIN_PASSWORD
+```
+
+관리자는 같은 로그인 폼에서 지정한 이메일과 비밀번호로 로그인하면 /admin/ 으로 이동합니다. ADMIN_PASSWORD 미설정 시 기존 Access 관리자 인증만 사용할 수 있습니다.
+
+기존 인증을 병행하는 경우 Cloudflare Access에서 /login/* 경로에 인증 앱을 연결하고 로그인 쿠키를 /api/에서도 사용할 수 있게 구성합니다. 허용한 인증 제공자의 계정으로 로그인합니다. 운영 비밀값은 Worker secrets, 로컬 값은 Git에서 제외한 .dev.vars에 설정합니다.
 
 | 변수 | 용도 |
 |---|---|
 | ACCESS_ISSUER | Access 발급자 URL, 예시 https://team.cloudflareaccess.com |
 | ACCESS_AUD | Access 앱의 audience |
-| ADMIN_EMAIL | 인증된 관리자 이메일 |
+| ADMIN_EMAIL | 관리자 전용 이메일 (소문자) |
+| ADMIN_PASSWORD | 관리자 전용 임의 비밀번호 (12~128자) |
 | STRIPE_SECRET | Stripe 비밀 키, 테스트 모드부터 확인 |
 | PRODUCTS | 상품 JSON 배열 문자열 |
 

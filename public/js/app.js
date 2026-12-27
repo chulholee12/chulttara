@@ -1,4 +1,4 @@
-import {journal} from "./journal.js";
+import { journal } from "./journal.js";
 import {
   select,
   seasonOf,
@@ -8,7 +8,7 @@ import {
   info,
   mapLink,
 } from "./model.js";
-import { $, catalog, api, share } from "./common.js";
+import { $, catalog, api, share, signIn } from "./common.js";
 import { shop } from "./shop.js";
 const items = await catalog(),
   ideas = await (await fetch("/data/seasons.json")).json();
@@ -39,14 +39,59 @@ try {
 const account = await api("session").catch(() => ({}));
 if (account.user) {
   state.saved = new Set(account.saved);
-  $("account").innerHTML = '<a href="/cdn-cgi/access/logout">로그아웃</a>';
-  if (account.admin)
-    $("account").insertAdjacentHTML(
-      "beforeend",
-      ' <a href="/?admin=1">관리자</a>',
-    );
-} else if (account.enabled)
-  $("account").innerHTML = '<a href="/login/">가입 · 로그인</a>';
+  $("account").href = account.admin ? "/admin/" : "/member/";
+  $("account").textContent = account.admin ? "관리자" : "마이페이지";
+} else {
+  const trigger = $("account"),
+    panel = $("quickLogin"),
+    status = panel.querySelector("output");
+  $("quickAccess").hidden = !account.access;
+  trigger.setAttribute("aria-controls", panel.id);
+  trigger.setAttribute("aria-expanded", "false");
+  function toggleLogin(open) {
+    panel.hidden = !open;
+    trigger.setAttribute("aria-expanded", String(open));
+    if (open) {
+      menu(false);
+      panel.elements.email.focus();
+    } else {
+      panel.elements.password.value = "";
+      status.textContent = "";
+    }
+  }
+  trigger.onclick = (e) => {
+    e.preventDefault();
+    toggleLogin(panel.hidden);
+  };
+  $("closeLogin").onclick = () => {
+    toggleLogin(false);
+    trigger.focus();
+  };
+  document.addEventListener("keydown", (e) => {
+    if (!panel.hidden && e.key === "Escape") $("closeLogin").click();
+  });
+  for (const event of ["click", "focusin"])
+    document.addEventListener(event, (e) => {
+      if (!panel.hidden && !trigger.parentElement.contains(e.target))
+        toggleLogin(false);
+    });
+  panel.onsubmit = async (e) => {
+    e.preventDefault();
+    const submit = panel.querySelector('[type="submit"]');
+    submit.disabled = true;
+    status.textContent = "로그인 중…";
+    try {
+      await signIn(
+        panel.elements.email.value.trim(),
+        panel.elements.password.value,
+      );
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      submit.disabled = false;
+    }
+  };
+}
 for (const region of new Set(items.map((i) => i.region.split(" ")[0])))
   $("region").add(new Option(region, region));
 $("suggestions").innerHTML = items
