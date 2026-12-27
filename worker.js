@@ -442,7 +442,7 @@ export default {
     const url = new URL(req.url),
       route = url.pathname.slice(5);
     const readOnly = req.method === "GET" || req.method === "HEAD";
-    if (readOnly && url.pathname === "/" && url.origin === "http://chulttara.com") {
+    if (readOnly && url.pathname === "/" && url.origin === "http://chulttara.com" && url.search) {
       url.protocol = "https:";
       return Response.redirect(url.href, 301);
     }
@@ -466,15 +466,29 @@ export default {
       });
     }
     if (url.pathname === "/" && readOnly) {
-      const page = await env.ASSETS.fetch(new Request(url));
-      if (!page.ok) return page;
       const season = seasonOf(currentMonth());
       const version = await env.STORE.getByName("chulttara").bannerVersion(season)
         .catch(() => null);
+      const revision = bannerDefaults[season] + "-" + (version || "default");
+      const shareURL = "https://chulttara.com/?ct_photo=" + revision;
+      // Give each photo its own scrape URL, keeping the canonical link at /.
+      if (url.hostname === "chulttara.com" && !url.search) {
+        return new Response(null, {
+          status: 302,
+          headers: { Location: shareURL, "Cache-Control": "no-store" },
+        });
+      }
+      const page = await env.ASSETS.fetch(new Request(url));
+      if (!page.ok) return page;
       const image = version
         ? `/preview/photo-${bannerDefaults[season]}-${version}.jpg`
         : "/images/" + bannerDefaults[season] + ".webp";
       const response = new HTMLRewriter()
+        .on('meta[property="og:url"]', {
+          element(tag) {
+            tag.setAttribute("content", shareURL);
+          },
+        })
         .on('meta[property="og:image"]', {
           element(tag) {
             tag.setAttribute("content", new URL(image, "https://chulttara.com").href);

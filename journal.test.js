@@ -310,6 +310,13 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
     const season = seasonOf(currentMonth());
     await call("cover", "admin", { season, photo });
     const version = await store.bannerVersion(season);
+    for (const origin of ["http://chulttara.com", "https://chulttara.com"]) {
+      const home = await worker.fetch(new Request(origin), env);
+      assert.equal(home.status, 302);
+      assert.equal(home.headers.get("cache-control"), "no-store");
+      assert.equal(home.headers.get("location"),
+        `https://chulttara.com/?ct_photo=${bannerDefaults[season]}-${version}`);
+    }
     for (const path of ["/images/hero.webp", "/images/share.jpg", "/preview/home-9d74e83c3748.jpg", "/preview/banner-1-original.jpg", `/preview/photo-${bannerDefaults[season]}-${version}.jpg`]) {
       for (const method of ["GET", "HEAD"]) {
         const response = await worker.fetch(new Request("https://chulttara.com" + path, { method }), env);

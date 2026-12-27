@@ -14,6 +14,10 @@ import {
 } from "./model.js";
 import { $, catalog, api, share, signIn } from "./common.js";
 import { shop } from "./shop.js";
+// Remove only the server-generated photo revision from the address bar.
+if (location.pathname === "/" && /^\?ct_photo=\d+-[a-z0-9-]+$/.test(location.search))
+  history.replaceState(history.state, "", "/" + location.hash);
+
 const all = await catalog(),
   items = all.filter((i) => i.cat !== "산지"),
   ideas = await (await fetch("/data/seasons.json")).json();
