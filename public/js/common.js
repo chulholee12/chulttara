@@ -13,11 +13,11 @@ export async function api(route, data) {
   if (!r.ok) throw Error("요청 실패 " + r.status);
   return r.json();
 }
-export async function catalog() {
+export async function catalog(strict = false) {
   const items = await (await fetch("/data/items.json")).json();
   const [edits, places] = await Promise.all([
-    api("edits").catch(() => ({})),
-    api("places").catch(() => []),
+    strict ? api("edits") : api("edits").catch(() => ({})),
+    strict ? api("places") : api("places").catch(() => []),
   ]);
   return [...places, ...items].map((i) => ({
     ...i,

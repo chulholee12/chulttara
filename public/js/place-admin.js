@@ -113,9 +113,6 @@ function settings(panel, items, category) {
         actions: readButtons(form),
       });
       item.actions = result.actions;
-      document.dispatchEvent(
-        new CustomEvent("place-actions-updated", { detail: item }),
-      );
       status.textContent = item.place + " 버튼 설정을 저장했습니다.";
     } catch {
       status.textContent =
@@ -140,7 +137,7 @@ const categories = {
 export function mount(category, items) {
   const add = placePanel(category, false);
   const edit = placePanel(category, true);
-  document.querySelector("main").prepend(edit, add);
+  document.getElementById("editors").prepend(edit, add);
   settings(add, items, category);
   const group = edit.querySelector("[data-group]");
   const select = edit.querySelector("[data-item]");
@@ -197,18 +194,15 @@ export function mount(category, items) {
     filter();
     edit.open = false;
   };
-  document.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-edit-place]");
-    if (!button || (fields.disabled && !fields.hidden)) return;
-    const item = items.find((i) => i.id === Number(button.dataset.editPlace));
-    if (!item) return;
+  const id = Number(new URLSearchParams(location.search).get("item"));
+  const item = items.find((i) => i.id === id);
+  if (item) {
     group.value = item.cat;
     filter();
     select.value = String(item.id);
     choose(item);
     edit.open = true;
-    edit.scrollIntoView();
-  });
+  }
   for (const panel of [add, edit]) {
     if (location.hash === "#" + panel.id) {
       panel.open = true;
@@ -277,12 +271,12 @@ function placePanel(category, editing) {
             : "입력 내용과 사진을 확인해 주세요.",
         );
       const { id } = await response.json();
-      const path = categories[data.get("cat")][1];
-      const url = path + "#place-" + id;
-      if (location.pathname === path) {
-        history.replaceState(null, "", url);
-        location.reload();
-      } else location.assign(url);
+      history.replaceState(
+        null,
+        "",
+        "/admin/?item=" + id + "&saved=1#edit-place",
+      );
+      location.reload();
     } catch (error) {
       selectors.forEach((el) => (el.disabled = false));
       status.textContent = "저장하지 못했습니다. " + error.message;

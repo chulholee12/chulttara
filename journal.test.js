@@ -63,7 +63,11 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
     const headers = { origin: "http://localhost" };
     if (user) headers["test-user"] = user;
     let body;
-    if (["saved", "edit", "remove-story", "place-actions"].includes(route)) {
+    if (
+      ["saved", "edit", "remove-story", "place-actions", "display"].includes(
+        route,
+      )
+    ) {
       body = JSON.stringify(fields);
       headers["content-type"] = "application/json";
     } else if (fields) {
@@ -79,6 +83,24 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
     assert.equal(res.status, status, route);
     return res;
   };
+  await t.test("관리자만 화면 설정을 저장하고 방문자가 조회한다", async () => {
+    const settings = {
+      travel: "여행지",
+      food: "음식",
+      rest: "휴식",
+      market: "산지",
+      stories: "기록",
+      showSeasons: true,
+      showStories: false,
+      showMarket: true,
+    };
+    await call("display", null, settings, 401);
+    await call("display", "member", settings, 403);
+    await call("display", "admin", { ...settings, food: "  " }, 400);
+    await call("display", "admin", { ...settings, showMarket: 1 }, 400);
+    await call("display", "admin", settings);
+    assert.deepEqual((await (await call("session")).json()).display, settings);
+  });
   const photo = new Blob([readFileSync("public/images/share.jpg")], {
     type: "image/jpeg",
   });
@@ -569,6 +591,8 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
       (await request("/member/", null, 302)).headers.get("location"),
       "http://localhost/admin/",
     );
+    env.ASSETS = { fetch: (req) => new Response(new URL(req.url).pathname) };
+    assert.equal(await (await request("/admin/", null, 200)).text(), "/admin/");
     env.ADMIN_PASSWORD = "rotated test password";
     await request("/api/my-stories", null, 401);
   });

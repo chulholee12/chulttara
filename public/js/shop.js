@@ -40,7 +40,7 @@ export async function shop(items, account) {
       .filter((i) => i.cat === "산지")
       .map(
         (i) =>
-          `<article class="producer-story" id="place-${i.id}">${i.photo || !i.custom ? `<img src="${photoUrl(i)}" alt="">` : ""}<small>${esc(i.region)}</small><h3>${esc(i.title)}</h3><p class="place-copy">${esc(actionsFor(i).detail ? i.desc : i.detail)}</p>${placeLinks(i)}${pageActions(i)}${account.admin ? `<button type="button" class="outline edit-place" data-edit-place="${i.id}">항목 수정</button>` : ""}</article>`,
+          `<article class="producer-story" id="place-${i.id}">${i.photo || !i.custom ? `<img src="${photoUrl(i)}" alt="">` : ""}<small>${esc(i.region)}</small><h3>${esc(i.title)}</h3><p class="place-copy">${esc(actionsFor(i).detail ? i.desc : i.detail)}</p>${placeLinks(i)}${pageActions(i)}${account.admin ? `<a class="outline edit-place" href="/admin/?item=${i.id}#edit-place">항목 수정</a>` : ""}</article>`,
       )
       .join("");
   const products = account.live ? account.products : demo;
@@ -74,29 +74,11 @@ export async function shop(items, account) {
   }
   function draw() {
     panel.innerHTML = `${$("marketButton") ? "<h2>산지 이야기</h2>" : ""}${stories()}${account.live ? "" : "<p>기획용 상품입니다. 실제 판매 및 결제는 준비 중입니다.</p>"}${products.map((p) => `<article id="product-${p.id}"><h3>${esc(p.name)}</h3><p>${esc(p.story)}</p><p>${esc(p.producer || "생산자 섭외 중")} · ${esc(p.amount != null ? p.amount.toLocaleString() + "원" : "가격 미정")}</p><div class="row"><a class="outline" href="${path(p)}">산지 여행</a><button class="outline" data-add="${p.id}">담기 +</button>${cart.has(p.id) ? '<button class="outline" data-sub="' + p.id + '">빼기 −</button>' : ""}</div></article>`).join("")}<h3>장바구니</h3>${[...cart].map(([id, n]) => esc(products.find((p) => p.id === id).name) + " × " + n).join(" / ") || "담은 상품이 없습니다."}${account.live && cart.size ? "<p>상품 합계 " + [...cart].reduce((sum, [id, n]) => sum + n * products.find((p) => p.id === id).amount, 0).toLocaleString() + "원</p>" : ""}<div class="row">${account.live && cart.size ? (account.user ? '<button class="primary" id="pay">결제 화면으로</button>' : "로그인 후 주문할 수 있습니다.") : ""}${account.user ? '<button class="outline" id="history">주문 조회</button>' : ""}</div><div id="orders"></div>`;
-    if (account.admin) {
-      panel.insertAdjacentHTML(
-        "beforeend",
-        '<a id="admin" class="outline" href="/#covers">메인 배너 사진·문구 관리</a><h3>여행 상세 설명 관리</h3><select id="editItem" aria-label="장소">' +
-          items
-            .map(
-              (i) =>
-                '<option value="' + i.id + '">' + esc(i.place) + "</option>",
-            )
-            .join("") +
-          '</select><textarea id="edit" aria-label="상세 설명" maxlength="2000"></textarea><button class="primary" id="publish">설명 저장</button>',
-      );
-      $("editItem").onchange = () => {
-        $("edit").value = items.find(
-          (i) => i.id === +$("editItem").value,
-        ).detail;
-      };
-      $("editItem").onchange();
-    }
   }
-  document.addEventListener("place-actions-updated", ({ detail }) => {
-    if (detail.cat === "산지") draw();
-  });
+  if (account.admin && params.has("admin")) {
+    location.replace("/admin/#edit-place");
+    return;
+  }
   panel.onclick = async (e) => {
     const b = e.target.closest("button");
     if (!b) return;
@@ -118,12 +100,6 @@ export async function shop(items, account) {
           await api("ship", { key: ship, tracking });
           await orders();
         }
-      } else if (b.id === "publish") {
-        const id = +$("editItem").value,
-          detail = $("edit").value;
-        await api("edit", { id, detail });
-        items.find((i) => i.id === id).detail = detail;
-        alert("저장했습니다.");
       } else if (b.id === "pay") {
         b.disabled = true;
         location.assign(
@@ -146,21 +122,12 @@ export async function shop(items, account) {
       if (!panel.hidden) panel.scrollIntoView();
     };
   draw();
-  if (
-    params.has("product") ||
-    params.has("orders") ||
-    (account.admin && params.has("admin"))
-  ) {
+  if (params.has("product") || params.has("orders")) {
     panel.hidden = false;
     if (account.user && params.has("orders")) await orders();
     (
-      $(
-        params.has("admin")
-          ? "admin"
-          : params.has("orders")
-            ? "orders"
-            : "product-" + params.get("product"),
-      ) || panel
+      $(params.has("orders") ? "orders" : "product-" + params.get("product")) ||
+      panel
     ).scrollIntoView();
   }
 }

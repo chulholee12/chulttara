@@ -1,0 +1,65 @@
+body {
+  background: #f6f8f5;
+  padding-bottom: 80px;
+}
+.wrap {
+  max-width: 1020px;
+}
+header {
+  padding: 24px 0;
+}
+.brand {
+  margin-right: auto;
+}
+#email {
+  overflow-wrap: anywhere;
+}
+.row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+nav a {
+  color: var(--green);
+  font-weight: 700;
+  padding: 10px 0;
+}
+h1 {
+  font-size: 32px;
+  margin: 24px 0;
+}
+h2 {
+  font-size: 21px;
+  margin: 28px 0 12px;
+}
+#display h2:first-child {
+  margin-top: 0;
+}
+#display .row {
+  margin-top: 20px;
+}
+#display input[type="checkbox"] {
+  accent-color: var(--green);
+}
+#covers,
+#display {
+  padding: clamp(16px, 4vw, 36px);
+  border-radius: 20px;
+  background: white;
+  margin: 32px 0;
+}
+#source {
+  position: absolute;
+  opacity: 0;
+  top: 0;
+  width: 100%;
+  pointer-events: none;
+}
+output,
+[role="status"] {
+  color: var(--green);
+}
+:target {
+  scroll-margin-top: 20px;
+}

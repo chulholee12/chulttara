@@ -91,6 +91,26 @@ for (const entry of [home, ...sections]) {
         .map((i) => '<a href="' + path(i) + '">' + esc(i.place) + "</a>")
         .join(" "),
     );
+  if (entry === home) {
+    mkdirSync("public/admin", { recursive: true });
+    write(
+      "public/admin/index.html",
+      read("scripts/admin.html", "utf8")
+        .replace(
+          "<!--hero-->",
+          index.match(/<section class="hero">[\s\S]*?<\/section>/)[0],
+        )
+        .replace(
+          "<!--menus-->",
+          sections
+            .map(
+              ({ url, title }) =>
+                `<label>${title}<input name="${url.split("/")[1]}" value="${title}" maxlength="12" required></label>`,
+            )
+            .join(""),
+        ),
+    );
+  }
   mkdirSync("public" + url, { recursive: true });
   write("public" + url + "index.html", index.replace(/^[ \t]+\n/gm, ""));
 }

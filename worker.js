@@ -456,7 +456,9 @@ export default {
     if (/^\/(admin|member)\//.test(url.pathname)) {
       if (!user || url.pathname !== home)
         return Response.redirect(url.origin + (user ? home : "/auth/"), 302);
-      return env.ASSETS.fetch(new Request(new URL("/account/", url)));
+      return env.ASSETS.fetch(
+        new Request(new URL(admin ? "/admin/" : "/account/", url)),
+      );
     }
     if (url.pathname.startsWith("/login/"))
       return user
@@ -717,6 +719,7 @@ export default {
     );
     if (route === "session")
       return json({
+        display: await db.get("display"),
         user: !!user,
         admin,
         enabled: true,
@@ -757,6 +760,22 @@ export default {
       /^\d{13}-[a-f0-9-]{36}$/.test(body.id)
     )
       return json({}, (await db.removeEntry(body.id, user, admin)) ? 200 : 403);
+    if (route === "display") {
+      if (!admin) return json({}, 403);
+      const display = {};
+      for (const key of ["travel", "food", "rest", "market", "stories"]) {
+        const label = body?.[key];
+        if (typeof label !== "string" || !label.trim() || label.length > 12)
+          return json({}, 400);
+        display[key] = label.trim();
+      }
+      for (const key of ["showSeasons", "showStories", "showMarket"]) {
+        if (typeof body[key] !== "boolean") return json({}, 400);
+        display[key] = body[key];
+      }
+      await db.put("display", display);
+      return json(display);
+    }
     if (route === "place-actions" && !admin) return json({}, 403);
     const additions = ["saved", "edit", "place-actions"].includes(route)
       ? await db.placeIds()

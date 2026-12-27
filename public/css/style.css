@@ -1108,3 +1108,4 @@ iframe {
 .reader-actions .journal {padding:0}
 .photo-controls button[aria-pressed=true] {background:var(--green);color:white}
 @media(max-width:680px){.reader-actions fieldset {padding:10px}}
+.seasonbar[hidden], #stories[hidden], #market[hidden] {display:none}

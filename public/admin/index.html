@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>사이트 관리 | 철따라</title>
+    <link rel="stylesheet" href="/css/style.css" />
+    <link rel="stylesheet" href="/css/admin.css" />
+  </head>
+  <body>
+    <header class="wrap row">
+      <a class="brand" href="/"
+        ><span class="symbol"></span
+        ><span class="wordmark">CHULTTARA<small>철따라</small></span></a
+      >
+      <span id="email"></span
+      ><a class="outline" href="/" target="_blank">홈 보기 ↗</a
+      ><button class="outline" id="logout">로그아웃</button>
+    </header>
+    <main class="wrap">
+      <h1 id="heading">사이트 관리</h1>
+      <p id="notice" role="status"></p>
+      <div id="workspace" hidden>
+        <nav class="row" aria-label="관리 메뉴">
+          <a href="#display">화면 설정</a><a href="#covers">계절 배너</a
+          ><a href="#places">카테고리 항목</a>
+          <a href="/stories/">여행기 관리 ↗</a
+          ><a href="/?orders=1">주문 및 배송 ↗</a>
+        </nav>
+        <form id="display" class="place-admin">
+          <h2>상단 메뉴 이름</h2>
+          <fieldset><label>제철 여행<input name="travel" value="제철 여행" maxlength="12" required></label><label>제철 먹거리<input name="food" value="제철 먹거리" maxlength="12" required></label><label>산책과 휴식<input name="rest" value="산책과 휴식" maxlength="12" required></label><label>산지 이야기<input name="market" value="산지 이야기" maxlength="12" required></label><label>여행기<input name="stories" value="여행기" maxlength="12" required></label></fieldset>
+          <h2>홈에 표시할 영역</h2>
+          <div class="row">
+            <label
+              ><input type="checkbox" name="showSeasons" checked /> 계절
+              선택</label
+            >
+            <label
+              ><input type="checkbox" name="showStories" checked /> 우리 동네
+              여행기</label
+            >
+            <label
+              ><input type="checkbox" name="showMarket" checked /> 산지 상품
+              안내</label
+            >
+          </div>
+          <div class="row">
+            <button class="primary">화면 설정 저장</button
+            ><button type="reset" class="outline">기본값 불러오기</button
+            ><output role="status"></output>
+          </div>
+        </form>
+        <section id="places">
+          <h2>카테고리 항목</h2>
+          <p role="status"></p>
+          <div id="editors"></div>
+        </section>
+        <section id="covers" class="journal" hidden></section>
+      </div>
+    </main>
+    <div id="source" inert aria-hidden="true"><section class="hero">
+        <div class="hero-content">
+          <div class="eyebrow">TRAVEL WITH THE SEASONS</div>
+          <h1>대한민국 제철여행,<br />철따라.</h1>
+          <p>
+            지금 가장 아름다운 풍경과 가장 맛있는 순간.<br />우리나라의 특별한
+            계절을 만나보세요.
+          </p>
+          
+          
+          <form class="search" id="search">
+            <svg class="icon" viewBox="0 0 24 24">
+              <circle cx="11" cy="11" r="7" />
+              <path d="m16 16 4 4" /></svg
+            ><input
+              id="query"
+              list="suggestions"
+              type="search"
+              aria-label="여행지 또는 먹거리 검색"
+              placeholder="어디로 떠나볼까요?"
+            /><button class="primary" type="submit">검색</button
+            ><datalist id="suggestions"></datalist>
+          </form>
+          
+          
+        </div>
+        <div class="hero-caption" hidden></div>
+      </section></div>
+    <script type="module" src="/js/account.js"></script>
+  </body>
+</html>

@@ -12,7 +12,7 @@ import {
 
 export function journal(account, current) {
   const home = !!$("covers");
-  if (home) banners(account.admin, current, compress);
+  if (home) banners(false, current, compress);
   const entries = $("entries"),
     more = $("moreStories");
   const reader = $("storyReader"),
