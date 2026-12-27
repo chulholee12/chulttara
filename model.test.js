@@ -1,0 +1,38 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import items from "./public/data/items.json" with { type: "json" };
+import { seasonOf, select, recommend, path, info } from "./public/js/model.js";
+const filter = (change) =>
+  select(items, { query: "", category: "전체", ...change });
+test("계절 경계 및 월별 추천", () => {
+  assert.equal(
+    Array.from({ length: 12 }, (_, i) => seasonOf(i + 1)).join(""),
+    "겨울겨울봄봄봄여름여름여름가을가을가을겨울",
+  );
+  for (let month = 1; month <= 12; month++) assert.ok(filter({ month }).length);
+});
+test("장소, 상세 설명, 지역, 카테고리 조합", () => {
+  assert.equal(filter({ query: "딸기 논산" }).length, 1);
+  assert.equal(filter({ query: "셔틀" }).length, 1);
+  assert.equal(
+    filter({ month: 7, region: "경북", category: "먹거리" })[0].id,
+    9,
+  );
+  assert.equal(filter({ query: "찾을수없음" }).length, 0);
+});
+test("저장 목록, 중복 제외 및 맞춤 추천", () => {
+  const saved = new Set([2, 2]);
+  assert.equal(filter({ only: true, saved }).length, 1);
+  assert.ok(
+    recommend(items, saved).every((i) => i.id !== 2 && i.cat === "먹거리"),
+  );
+});
+test("고유 주소, 이미지 및 안전한 설명 렌더링", () => {
+  assert.equal(new Set(items.map(path)).size, items.length);
+  for (const i of items) {
+    assert.ok(existsSync("public" + path(i) + "index.html"));
+    assert.ok(existsSync("public/images/" + i.id + ".webp"));
+    assert.ok(!info({ ...i, detail: "<script>" }).includes("<script>"));
+  }
+});

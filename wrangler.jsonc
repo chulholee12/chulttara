@@ -1,14 +1,15 @@
-
 {
   "name": "lucky-waterfall-7b8a",
   "compatibility_date": "2026-12-27",
   "assets": {
-    "directory": "./public"
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/login/*"],
   },
-  "routes": [
-    {
-      "pattern": "chulttara.com",
-      "custom_domain": true
-    }
-  ]
+  "routes": [{ "pattern": "chulttara.com", "custom_domain": true }],
+  "main": "worker.js",
+  "durable_objects": {
+    "bindings": [{ "name": "STORE", "class_name": "Store" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Store"] }],
 }

@@ -1,0 +1,248 @@
+import {
+  select,
+  seasonOf,
+  recommend,
+  esc,
+  path,
+  info,
+  mapLink,
+} from "./model.js";
+import { $, catalog, api, share } from "./common.js";
+import { shop } from "./shop.js";
+const items = await catalog(),
+  ideas = await (await fetch("/data/seasons.json")).json();
+const each = (selector, fn) => document.querySelectorAll(selector).forEach(fn);
+const current = Number(
+  new Intl.DateTimeFormat("en-US", {
+    month: "numeric",
+    timeZone: "Asia/Seoul",
+  }).format(new Date()),
+);
+const state = {
+  season: seasonOf(current),
+  month: 0,
+  category: "전체",
+  region: "",
+  query: "",
+  only: false,
+  saved: new Set(),
+};
+const key = "chulttara-saved";
+try {
+  state.saved = new Set(
+    JSON.parse(localStorage.getItem(key) || "[]").filter((id) =>
+      items.some((i) => i.id === id),
+    ),
+  );
+} catch {}
+const account = await api("session").catch(() => ({}));
+if (account.user) {
+  state.saved = new Set(account.saved);
+  $("account").innerHTML = '<a href="/cdn-cgi/access/logout">로그아웃</a>';
+  if (account.admin)
+    $("account").insertAdjacentHTML(
+      "beforeend",
+      ' <a href="/?admin=1">관리자</a>',
+    );
+} else if (account.enabled)
+  $("account").innerHTML = '<a href="/login/">가입 · 로그인</a>';
+for (const region of new Set(items.map((i) => i.region.split(" ")[0])))
+  $("region").add(new Option(region, region));
+$("suggestions").innerHTML = items
+  .map(
+    (i) =>
+      '<option value="' +
+      esc(i.place) +
+      '"></option><option value="' +
+      esc(i.region) +
+      '"></option>',
+  )
+  .join("");
+const heart = $("showSaved").querySelector("svg").outerHTML;
+function render() {
+  const { season, month, region, category, query, only, saved } = state;
+  const result = select(items, state);
+  $("query").value = query;
+  $("month").value = month;
+  $("region").value = region;
+  $("count").textContent = saved.size;
+  $("showSaved").setAttribute("aria-pressed", only);
+  $("heading").textContent = only
+    ? "저장한 여행"
+    : query
+      ? "검색 결과"
+      : month
+        ? month + "월의 제철 여행"
+        : season
+          ? ideas[season][0]
+          : "사계절 여행";
+  $("description").textContent = query
+    ? "검색어 ‘" + query + "’ · 모든 계절"
+    : only
+      ? "저장한 여행을 지역과 분류별로 둘러보세요."
+      : season
+        ? ideas[season][1]
+        : "전국의 제철 여행과 먹거리를 만나보세요.";
+  $("total").textContent = result.length + "개";
+  each(".season,.chip", (b) => {
+    const on = b.dataset.filter
+      ? b.dataset.filter === category
+      : b.dataset.season === season;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-pressed", on);
+  });
+  $("cards").classList.toggle("three", result.length === 3);
+  $("cards").innerHTML =
+    result
+      .map(
+        (i) =>
+          `<article class="card"><button class="card-open" data-id="${i.id}"><img class="photo" loading="lazy" src="/images/${i.id}.webp" alt=""><div class="card-info"><div class="meta">${esc(i.region)} · ${i.cat}</div><h3>${esc(i.title)}</h3><p>${esc(i.desc)}</p></div></button><button class="save ${saved.has(i.id) ? "on" : ""}" data-save="${i.id}" aria-label="${esc(i.place)} ${saved.has(i.id) ? "저장 취소" : "저장"}" aria-pressed="${saved.has(i.id)}">${heart}</button></article>`,
+      )
+      .join("") ||
+    '<div class="empty">' +
+      (only && !saved.size
+        ? "하트를 눌러 여행을 저장해 보세요."
+        : "결과가 없습니다. 다른 조건을 선택해 보세요.") +
+      "</div>";
+  $("atlas").innerHTML =
+    '<strong>지역을 선택해 주변 지도 보기</strong><div class="row">' +
+    result
+      .map(
+        (i) =>
+          `<button class="outline" data-area="${i.id}">${esc(i.region + " · " + i.place)}</button>`,
+      )
+      .join("") +
+    '</div><div id="area"></div>';
+  const related = recommend(items, saved);
+  $("related").innerHTML =
+    only && related.length
+      ? "<strong>저장한 취향과 비슷한 여행</strong><br>" +
+        related.map((i) => `<a href="${path(i)}">${esc(i.place)}</a>`).join("")
+      : "";
+}
+function reset(change = {}) {
+  Object.assign(
+    state,
+    {
+      only: false,
+      query: "",
+      category: "전체",
+      region: "",
+      month: 0,
+      season: "",
+    },
+    change,
+  );
+  render();
+}
+$("reset").onclick = () => reset();
+$("map").onclick = () => {
+  $("atlas").hidden = !$("atlas").hidden;
+  $("map").setAttribute("aria-expanded", !$("atlas").hidden);
+};
+$("region").onchange = (e) => {
+  state.region = e.target.value;
+  render();
+};
+$("month").onchange = (e) =>
+  reset({
+    month: Number(e.target.value),
+    region: state.region,
+    category: state.category,
+  });
+each(".season", (b) => (b.onclick = () => reset({ season: b.dataset.season })));
+each(
+  ".chip",
+  (b) =>
+    (b.onclick = () => {
+      state.category = b.dataset.filter;
+      render();
+    }),
+);
+each(
+  "[data-category]",
+  (a) =>
+    (a.onclick = () =>
+      reset({
+        category: a.dataset.category,
+        season: state.season || seasonOf(current),
+      })),
+);
+function menu(open) {
+  $("mobileNav").classList.toggle("open", open);
+  $("menu").setAttribute("aria-expanded", open);
+  $("menu").setAttribute("aria-label", open ? "메뉴 닫기" : "메뉴 열기");
+}
+$("menu").onclick = () => menu(!$("mobileNav").classList.contains("open"));
+each(".mobile-nav a", (a) => a.addEventListener("click", () => menu(false)));
+$("search").onsubmit = (e) => {
+  e.preventDefault();
+  reset({ query: $("query").value.trim() });
+  $("discover").scrollIntoView();
+};
+$("showSaved").onclick = () => {
+  reset(state.only ? { season: seasonOf(current) } : { only: true });
+  $("discover").scrollIntoView();
+};
+let pending = Promise.resolve();
+$("cards").onclick = (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.save) {
+    const id = Number(b.dataset.save),
+      saved = state.saved;
+    saved.has(id) ? saved.delete(id) : saved.add(id);
+    const ids = [...saved];
+    if (account.user)
+      pending = pending
+        .then(() => api("saved", ids))
+        .catch(() => alert("계정에 저장하지 못했습니다."));
+    else
+      try {
+        localStorage.setItem(key, JSON.stringify(ids));
+      } catch {
+        alert("이 탭에서만 저장됩니다.");
+      }
+    render();
+    (
+      document.querySelector('[data-save="' + id + '"]') || $("showSaved")
+    ).focus({ preventScroll: true });
+    return;
+  }
+  const i = items.find((i) => i.id === Number(b.dataset.id));
+  $("detailContent").innerHTML =
+    `<img class="photo" src="/images/${i.id}.webp" alt=""><div class="dialog-body">${info(i)}<div class="row"><a class="outline" href="${path(i)}">상세 페이지</a><button id="share" class="outline">공유하기</button></div></div>`;
+  $("share").onclick = (e) => share(e.target, location.origin + path(i));
+  $("detail").showModal();
+  $("detail").scrollTop = 0;
+};
+document.querySelector(".close").onclick = () => $("detail").close();
+$("detail").onclick = (e) => {
+  if (e.target === $("detail")) $("detail").close();
+};
+render();
+shop(items, account);
+
+$("atlas").onclick = (e) => {
+  const i = items.find((i) => i.id === Number(e.target.dataset.area));
+  if (!i) return;
+  const [x, y] = i.center;
+  $("area").innerHTML =
+    `<iframe loading="lazy" title="${esc(i.region)} 주변 지도" src="https://www.openstreetmap.org/export/embed.html?bbox=${x - 0.13},${y - 0.08},${x + 0.13},${y + 0.08}&amp;layer=mapnik"></iframe><p>지역 중심의 대략적인 범위입니다. 목적지는 길찾기에서 확인하세요.</p><a href="${mapLink(i)}">${esc(i.place)} 길찾기 ↗</a>`;
+};
+$("calendar").innerHTML =
+  "<summary>열두 달 제철 달력</summary>" +
+  Array.from(
+    { length: 12 },
+    (_, n) =>
+      `<button class="outline" data-month="${n + 1}">${n + 1}월 · ${items
+        .filter((i) => i.months.includes(n + 1))
+        .map((i) => esc(i.place))
+        .join(" / ")}</button>`,
+  ).join("");
+$("calendar").onclick = (e) => {
+  if (e.target.dataset.month) {
+    reset({ month: +e.target.dataset.month });
+    $("calendar").open = false;
+  }
+};
