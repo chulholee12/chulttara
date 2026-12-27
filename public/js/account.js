@@ -21,8 +21,8 @@ async function load() {
     }
   };
   $("links").innerHTML = s.admin
-    ? '<a href="/#covers">메인 배너 사진·문구 관리</a><a href="/?admin=1">여행지 설명 관리</a><a href="/#stories">여행기 관리</a><a href="/?orders=1">주문 및 배송 관리</a>'
-    : '<a href="/#stories">여행기 쓰기</a><a href="/?orders=1">내 주문 및 배송 조회</a>';
+    ? '<a href="/#covers">메인 배너 사진·문구 관리</a><a href="/?admin=1">여행지 설명 관리</a><a href="/stories/">여행기 관리</a><a href="/?orders=1">주문 및 배송 관리</a>'
+    : '<a href="/stories/">여행기 쓰기</a><a href="/?orders=1">내 주문 및 배송 조회</a>';
   if (s.admin) return;
   const [items, stories] = await Promise.all([catalog(), api("my-stories")]);
   $("personal").innerHTML =

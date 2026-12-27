@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import items from "./public/data/items.json" with { type: "json" };
 import { seasonOf, select, recommend, path, info } from "./public/js/model.js";
 const filter = (change) =>
@@ -34,5 +34,30 @@ test("고유 주소, 이미지 및 안전한 설명 렌더링", () => {
     assert.ok(existsSync("public" + path(i) + "index.html"));
     assert.ok(existsSync("public/images/" + i.id + ".webp"));
     assert.ok(!info({ ...i, detail: "<script>" }).includes("<script>"));
+  }
+});
+
+test("상단 메뉴와 모바일 메뉴는 각각 독립된 카테고리 페이지로 연결된다", () => {
+  const home = readFileSync("public/index.html", "utf8");
+  for (const [slug, category] of Object.entries({
+    travel: "여행",
+    food: "먹거리",
+    rest: "휴식",
+    market: "",
+    stories: "",
+  })) {
+    const url = "/" + slug + "/";
+    const html = readFileSync("public" + url + "index.html", "utf8");
+    assert.equal(home.split('href="' + url + '"').length - 1, 2);
+    assert.equal(
+      html.split('href="' + url + '" aria-current="page"').length - 1,
+      2,
+    );
+    assert.ok(html.includes('data-category="' + category + '"'));
+    assert.ok(html.includes('href="https://chulttara.com' + url + '"'));
+    assert.ok(!html.includes('class="hero"'));
+    assert.equal(html.includes('id="discover"'), Boolean(category));
+    assert.equal(html.includes('id="shop"'), slug === "market");
+    assert.equal(html.includes('id="stories"'), slug === "stories");
   }
 });

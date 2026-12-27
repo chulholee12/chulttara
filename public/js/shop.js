@@ -58,11 +58,11 @@ export async function shop(items, account) {
     }
   }
   function draw() {
-    panel.innerHTML = `<h2>산지 이야기</h2>${account.live ? "" : "<p>기획용 상품입니다. 실제 판매 및 결제는 준비 중입니다.</p>"}${products.map((p) => `<article id="product-${p.id}"><h3>${esc(p.name)}</h3><p>${esc(p.story)}</p><p>${esc(p.producer || "생산자 섭외 중")} · ${esc(p.amount != null ? p.amount.toLocaleString() + "원" : "가격 미정")}</p><div class="row"><a class="outline" href="${path(p)}">산지 여행</a><button class="outline" data-add="${p.id}">담기 +</button>${cart.has(p.id) ? '<button class="outline" data-sub="' + p.id + '">빼기 −</button>' : ""}</div></article>`).join("")}<h3>장바구니</h3>${[...cart].map(([id, n]) => esc(products.find((p) => p.id === id).name) + " × " + n).join(" / ") || "담은 상품이 없습니다."}${account.live && cart.size ? "<p>상품 합계 " + [...cart].reduce((sum, [id, n]) => sum + n * products.find((p) => p.id === id).amount, 0).toLocaleString() + "원</p>" : ""}<div class="row">${account.live && cart.size ? (account.user ? '<button class="primary" id="pay">결제 화면으로</button>' : "로그인 후 주문할 수 있습니다.") : ""}${account.user ? '<button class="outline" id="history">주문 조회</button>' : ""}</div><div id="orders"></div>`;
+    panel.innerHTML = `${$("marketButton") ? "<h2>산지 이야기</h2>" : ""}${account.live ? "" : "<p>기획용 상품입니다. 실제 판매 및 결제는 준비 중입니다.</p>"}${products.map((p) => `<article id="product-${p.id}"><h3>${esc(p.name)}</h3><p>${esc(p.story)}</p><p>${esc(p.producer || "생산자 섭외 중")} · ${esc(p.amount != null ? p.amount.toLocaleString() + "원" : "가격 미정")}</p><div class="row"><a class="outline" href="${path(p)}">산지 여행</a><button class="outline" data-add="${p.id}">담기 +</button>${cart.has(p.id) ? '<button class="outline" data-sub="' + p.id + '">빼기 −</button>' : ""}</div></article>`).join("")}<h3>장바구니</h3>${[...cart].map(([id, n]) => esc(products.find((p) => p.id === id).name) + " × " + n).join(" / ") || "담은 상품이 없습니다."}${account.live && cart.size ? "<p>상품 합계 " + [...cart].reduce((sum, [id, n]) => sum + n * products.find((p) => p.id === id).amount, 0).toLocaleString() + "원</p>" : ""}<div class="row">${account.live && cart.size ? (account.user ? '<button class="primary" id="pay">결제 화면으로</button>' : "로그인 후 주문할 수 있습니다.") : ""}${account.user ? '<button class="outline" id="history">주문 조회</button>' : ""}</div><div id="orders"></div>`;
     if (account.admin) {
       panel.insertAdjacentHTML(
         "beforeend",
-        '<a id="admin" class="outline" href="#covers">메인 배너 사진·문구 관리</a><h3>여행 상세 설명 관리</h3><select id="editItem" aria-label="장소">' +
+        '<a id="admin" class="outline" href="/#covers">메인 배너 사진·문구 관리</a><h3>여행 상세 설명 관리</h3><select id="editItem" aria-label="장소">' +
           items
             .map(
               (i) =>
@@ -122,10 +122,11 @@ export async function shop(items, account) {
       alert("처리할 수 없습니다. 설정과 입력 내용을 확인하세요.");
     }
   };
-  $("marketButton").onclick = () => {
-    panel.hidden = !panel.hidden;
-    if (!panel.hidden) panel.scrollIntoView();
-  };
+  if ($("marketButton"))
+    $("marketButton").onclick = () => {
+      panel.hidden = !panel.hidden;
+      if (!panel.hidden) panel.scrollIntoView();
+    };
   draw();
   if (
     params.has("product") ||

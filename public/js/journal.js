@@ -4,7 +4,7 @@ import { esc } from "./model.js";
 import { banners } from "./banners.js";
 import { storyBody, writer, compress, editButton } from "./story.js";
 export function journal(account, current) {
-  banners(account.admin, current, compress);
+  if ($("covers")) banners(account.admin, current, compress);
   if (account.user) {
     writer($("writer"), compress, () => list());
   } else

@@ -1022,3 +1022,19 @@ iframe {
 .story-image.units-7 {--units:7}
 .story-image.units-8 {--units:8}
 .story-image.units-9 {--units:9}
+
+.top nav a[aria-current="page"] {
+  color: var(--green);
+  text-decoration: underline;
+  text-underline-offset: 6px;
+  text-decoration-thickness: 2px;
+}
+.category-page main {min-height:70vh}
+.category-intro {padding:36px 0 22px}
+.category-intro a {font-size:14px;color:var(--green)}
+.category-intro h1 {margin:18px 0 8px;font-size:clamp(30px,4vw,44px);letter-spacing:-.04em}
+.category-intro p {margin:0;color:var(--muted);line-height:1.65}
+.category-page .search {border:1px solid var(--line)}
+.category-page .section {padding-top:32px}
+.category-page #stories {width:100%;padding-top:12px}
+.category-page #shop article:first-of-type {padding-top:0}

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>여행기 | 철따라</title><meta name="description" content="여행자가 직접 기록한 지역 이야기와 사진을 만나보세요."><link rel="canonical" href="https://chulttara.com/stories/"><meta property="og:url" content="https://chulttara.com/stories/"><meta property="og:title" content="여행기 | 철따라"><meta property="og:description" content="여행자가 직접 기록한 지역 이야기와 사진을 만나보세요."><meta property="og:image" content="https://chulttara.com/images/share.jpg"><meta name="twitter:card" content="summary_large_image">
+    <link rel="stylesheet" href="/css/style.css" />
+    <link rel="icon" href="/images/logo.webp" />
+  </head>
+  <body class="category-page" data-category="">
+    <header class="top">
+      <div class="wrap nav">
+        <a class="brand" href="/" aria-label="철따라 홈"
+          ><span class="symbol"></span
+          ><span class="wordmark">CHULTTARA<small>철따라</small></span></a
+        >
+        <nav class="navlinks" aria-label="주 메뉴"><a href="/travel/">제철 여행</a><a href="/food/">제철 먹거리</a><a href="/rest/">산책과 휴식</a><a href="/market/">산지 이야기</a><a href="/stories/" aria-current="page">여행기</a></nav>
+        <div class="nav-actions">
+          <button
+            class="outline saved-top"
+            id="showSaved"
+            aria-label="저장한 여행 보기"
+          >
+            <svg class="icon" viewBox="0 0 24 24">
+              <path
+                d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"
+              /></svg
+            ><span>저장한 여행</span><b id="count">0</b></button
+          ><button
+            class="outline menu"
+            id="menu"
+            aria-label="메뉴 열기"
+            aria-expanded="false"
+          >
+            ☰
+          </button>
+          <div class="account-menu">
+            <a class="primary" id="account" href="/auth/">로그인</a>
+            <form id="quickLogin" method="post" hidden aria-label="로그인">
+              <div><strong>로그인</strong><button type="button" id="closeLogin" aria-label="로그인 창 닫기">×</button></div>
+              <label>이메일<input name="email" type="email" placeholder="name@example.com" autocomplete="username" maxlength="254" required></label>
+              <label>비밀번호<input name="password" type="password" autocomplete="current-password" placeholder="비밀번호 입력" minlength="12" maxlength="128" required></label>
+              <output role="status"></output>
+              <button type="submit" class="primary">로그인</button>
+              <div><a href="/auth/#forgot">비밀번호 찾기</a><a href="/auth/#signup">회원가입</a></div>
+              <a id="quickAccess" href="/login/" hidden>기존 Cloudflare Access로 로그인</a>
+            </form>
+          </div>
+        </div>
+      </div>
+      <nav class="mobile-nav" id="mobileNav" aria-label="모바일 메뉴"><a href="/travel/">제철 여행</a><a href="/food/">제철 먹거리</a><a href="/rest/">산책과 휴식</a><a href="/market/">산지 이야기</a><a href="/stories/" aria-current="page">여행기</a></nav>
+    </header>
+    <main class="wrap">
+      <div class="category-intro"><a href="/">← 철따라 홈</a><h1>여행기</h1><p>여행자가 직접 기록한 지역 이야기와 사진을 만나보세요.</p></div>
+      <section class="wrap journal" id="stories"><h2>우리 동네 여행기</h2><div id="writer"></div><div id="entries"></div><button class="outline" id="moreStories" hidden>더 보기</button></section>
+    </main>
+    <footer class="footer">
+      <div class="wrap foot-inner">
+        <a class="brand" href="/"
+          ><span class="symbol"></span
+          ><span class="wordmark">CHULTTARA</span></a
+        >
+        <p>철따라 · 계절을 따라 떠나는 우리나라 여행</p>
+        <p>© 2026 CHULTTARA</p>
+      </div>
+    </footer>
+    <dialog id="detail" aria-label="여행 상세 정보">
+      <button class="close" aria-label="닫기">×</button>
+      <div id="detailContent"></div>
+    </dialog>
+    <script type="module" src="/js/app.js"></script>
+  </body>
+</html>
