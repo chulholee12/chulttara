@@ -952,15 +952,26 @@ iframe {
 .photo-group {display:inline-block;width:100%;vertical-align:middle;user-select:none;cursor:default;white-space:normal}
 .photo-strip {display:flex;align-items:flex-start;justify-content:center;flex-wrap:wrap;margin:12px 0;row-gap:8px}
 .story-image {position:relative;flex:none;width:var(--photo-width,100%);padding-inline:3px;min-width:0}
-.story-photo {cursor:pointer}
-.story-photo.selected img {outline:2px solid #17664e}
-.story-photo .resize-handle {
-  position:absolute;right:3px;bottom:0;
-  width:26px;height:26px;padding:0;border:2px solid white;
-  background:#17664e;color:white;border-radius:50%;
-  display:grid;place-items:center;font: bold 17px/1 sans-serif;
-  cursor:nwse-resize;touch-action:none;
+.story-photo img {cursor:grab}
+.story-photo.selected {z-index:1}
+.story-photo.selected img {outline:2px solid #17664e;border-radius:2px}
+.resize-handle {
+  display:none;position:absolute;width:14px;height:14px;
+  border:2px solid #17664e;background:white;border-radius:50%;
+  touch-action:none;transform:translate(-50%,-50%);
 }
+.selected > .resize-handle {display:block}
+.resize-handle:is(.nw,.w,.sw) {left:3px}
+.resize-handle:is(.n,.s) {left:50%;cursor:ns-resize}
+.resize-handle:is(.ne,.e,.se) {left:calc(100% - 3px)}
+.resize-handle:is(.nw,.n,.ne) {top:0}
+.resize-handle:is(.w,.e) {top:50%;cursor:ew-resize}
+.resize-handle:is(.sw,.s,.se) {top:100%}
+.resize-handle:is(.nw,.se) {cursor:nwse-resize}
+.resize-handle:is(.ne,.sw) {cursor:nesw-resize}
+.photo-drop-line,.photo-drag-preview {position:fixed;pointer-events:none;z-index:10000}
+.photo-drop-line {background:#17664e;width:3px;border-radius:2px}
+.photo-drag-preview {width:96px;max-height:96px;object-fit:contain;opacity:.82;border-radius:6px}
 .photo-controls [hidden] {display:none}
 .photo-controls {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;font-size:14px}
 .journal .photo-controls input[type=range] {flex:1 1 70px;min-width:55px;max-width:180px;padding:0;margin:0;accent-color:#17664e;cursor:pointer}

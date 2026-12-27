@@ -87,7 +87,7 @@ export function writer(root, compress, refresh, row, cancel) {
     <label>여행 지역<input name="region" placeholder="예) 강원 강릉시" required maxlength="40"></label>
     <label>제목<input name="title" required maxlength="80"></label>
     <div>여행 이야기 · 최대 3,000자</div>
-    <p>여러 장을 함께 넣으면 나란히 배치됩니다. 사진 오른쪽 아래 모서리를 끌어 크기를 조절하세요.</p>
+    <p>사진 파일을 본문에 끌어 놓으세요. 사진을 끌면 위치가 바뀌고, 테두리의 점을 끌면 크기가 바뀝니다.</p>
     <div class="story-body" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="여행 이야기" data-placeholder="여행 이야기를 입력하세요."></div>
     <input type="file" multiple accept="image/jpeg,image/png,image/webp" style="display:none">
     <button type="button" class="outline">사진 추가</button> <span class="photo-count"></span> · 장당 20MB 이하
@@ -126,11 +126,134 @@ export function writer(root, compress, refresh, row, cancel) {
     remember();
   }
   body.onblur = body.onmouseup = body.onkeyup = remember;
-  body.oninput = () => {
+  body.oninput = (event) => {
+    if (event.target === body)
+      body.querySelector(".selected")?.classList.remove("selected");
     remember();
     count();
   };
-  body.ondrop = (event) => event.preventDefault();
+  const indicator = document.createElement("span");
+  indicator.className = "photo-drop-line";
+  function destination(x, y) {
+    indicator.remove();
+    const element = document.elementFromPoint(x, y);
+    if (!body.contains(element)) return;
+    const target = element.closest(".story-photo");
+    let left, top, height, before;
+    const range = document.createRange();
+    if (target) {
+      const rect = target.getBoundingClientRect();
+      before = x < rect.left + rect.width / 2;
+      left = before ? rect.left : rect.right;
+      top = rect.top;
+      height = rect.height;
+      range.setStartAfter(target.closest(".photo-group"));
+    } else {
+      const group = element.closest(".photo-group");
+      if (group) range.setStartAfter(group);
+      else {
+        const point = document.caretPositionFromPoint?.(x, y);
+        const hit = point || document.caretRangeFromPoint?.(x, y);
+        const node = point?.offsetNode ?? hit?.startContainer;
+        if (
+          node &&
+          body.contains(node) &&
+          !node.parentElement?.closest(".photo-group")
+        )
+          range.setStart(node, point?.offset ?? hit.startOffset);
+        else {
+          range.selectNodeContents(body);
+          range.collapse(false);
+        }
+      }
+      range.collapse(true);
+      const rect = range.getBoundingClientRect();
+      left = rect.height ? rect.left : x;
+      top = rect.height ? rect.top : y - 12;
+      height = rect.height || 24;
+    }
+    Object.assign(indicator.style, {
+      left: left + "px",
+      top: top + "px",
+      height: height + "px",
+    });
+    document.body.append(indicator);
+    return { target, before, range };
+  }
+  body.ondragover = (event) => {
+    event.preventDefault();
+    if (event.dataTransfer.types.includes("Files"))
+      destination(event.clientX, event.clientY);
+  };
+  body.ondragleave = (event) => {
+    if (!body.contains(event.relatedTarget)) indicator.remove();
+  };
+  body.ondrop = (event) => {
+    event.preventDefault();
+    const drop = destination(event.clientX, event.clientY);
+    indicator.remove();
+    if (drop) insert([...event.dataTransfer.files], drop.target, drop);
+  };
+  function movePhoto(event, figure) {
+    if (event.button !== 0 || event.pointerType === "touch") return;
+    event.preventDefault();
+    const img = event.currentTarget;
+    img.setPointerCapture(event.pointerId);
+    let preview, drop, scrollFrame;
+    function track(x, y) {
+      drop = destination(x, y);
+      const speed = y < 40 ? -12 : y > window.innerHeight - 40 ? 12 : 0;
+      if (!speed || !body.isConnected) return;
+      const last = window.scrollY;
+      window.scrollBy(0, speed);
+      if (window.scrollY !== last)
+        scrollFrame = requestAnimationFrame(() => track(x, y));
+    }
+    img.onpointermove = (move) => {
+      if (!preview) {
+        if (
+          Math.hypot(
+            move.clientX - event.clientX,
+            move.clientY - event.clientY,
+          ) < 5
+        )
+          return;
+        preview = img.cloneNode();
+        preview.className = "photo-drag-preview";
+        document.body.append(preview);
+      }
+      preview.style.left = move.clientX + 12 + "px";
+      preview.style.top = move.clientY + 12 + "px";
+      cancelAnimationFrame(scrollFrame);
+      track(move.clientX, move.clientY);
+    };
+    function cleanup() {
+      cancelAnimationFrame(scrollFrame);
+      preview?.remove();
+      indicator.remove();
+      img.onpointermove = img.onpointerup = img.onlostpointercapture = null;
+    }
+    img.onlostpointercapture = cleanup;
+    img.onpointerup = () => {
+      img.releasePointerCapture(event.pointerId);
+      cleanup();
+      if (!drop || drop.target === figure) return;
+      const old = figure.parentElement;
+      const group = old.parentElement;
+      const { target, before, range } = drop;
+      if (target) {
+        const strip = target.parentElement;
+        if (before) target.before(figure);
+        else target.after(figure);
+        if (old !== strip) fit(strip);
+      } else {
+        range.insertNode(groupOf([figure]));
+      }
+      if (!old.childElementCount) group.remove();
+      else if (old !== figure.parentElement) selectPhoto(old.firstElementChild);
+      selectPhoto(figure);
+    };
+  }
   body.onpaste = (event) => {
     if (!event.clipboardData?.files.length) return;
     event.preventDefault();
@@ -156,6 +279,7 @@ export function writer(root, compress, refresh, row, cancel) {
   function selectPhoto(figure) {
     const strip = figure.parentElement;
     const group = strip.parentElement;
+    body.querySelector(".selected")?.classList.remove("selected");
     strip.querySelector(".selected")?.classList.remove("selected");
     figure.classList.add("selected");
     group.querySelector(".photo-controls")?.remove();
@@ -210,26 +334,41 @@ export function writer(root, compress, refresh, row, cancel) {
       btn.onclick = action;
       return btn;
     }
-    const handle = button("↘", () => selectPhoto(figure));
-    handle.className = "resize-handle";
-    handle.setAttribute("aria-label", "사진 크기 조절");
-    handle.onpointerdown = (event) => {
-      if (event.button !== 0) return;
-      event.preventDefault();
-      selectPhoto(figure);
-      const start = event.clientX;
-      const initial = Number(slider.value);
-      const full = figure.parentElement.getBoundingClientRect().width;
-      handle.setPointerCapture(event.pointerId);
-      handle.onpointermove = (move) => {
-        if (move.pointerId !== event.pointerId) return;
-        const delta = ((move.clientX - start) / full) * 100;
-        resize(Math.round((initial + delta) / 5) * 5);
+    figure.append(img);
+    for (const direction of ["se", "s", "sw", "w", "nw", "n", "ne", "e"]) {
+      const handle = document.createElement("span");
+      handle.className = "resize-handle " + direction;
+      handle.setAttribute("aria-hidden", "true");
+      handle.onpointerdown = (event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        const initial = Number(slider.value);
+        const full = figure.parentElement.getBoundingClientRect().width;
+        const ratio = img.clientWidth / Math.max(1, img.clientHeight);
+        handle.setPointerCapture(event.pointerId);
+        handle.onpointermove = (move) => {
+          const dx =
+            (move.clientX - event.clientX) * (direction.includes("w") ? -1 : 1);
+          const dy =
+            (move.clientY - event.clientY) *
+            (direction.includes("n") ? -1 : 1) *
+            ratio;
+          const horizontal = direction === "e" || direction === "w";
+          const vertical = direction === "n" || direction === "s";
+          const delta = vertical
+            ? dy
+            : horizontal || Math.abs(dx) >= Math.abs(dy)
+              ? dx
+              : dy;
+          resize(Math.round((initial + (delta / full) * 100) / 5) * 5);
+        };
+        handle.onlostpointercapture = () => {
+          handle.onpointermove = null;
+        };
       };
-      handle.onlostpointercapture = () => {
-        handle.onpointermove = null;
-      };
-    };
+      figure.append(handle);
+    }
+    img.onpointerdown = (event) => movePhoto(event, figure);
     img.draggable = false;
     figure.onclick = () => selectPhoto(figure);
     const remove = button("사진 삭제", () => {
@@ -258,7 +397,7 @@ export function writer(root, compress, refresh, row, cancel) {
       selectPhoto(strip.firstElementChild);
     });
     controls.append("크기", slider, value, append, split, remove);
-    figure.append(img, handle);
+
     photos.set(figure, { blob, slider, resize, controls, split });
     return figure;
   }
@@ -280,13 +419,13 @@ export function writer(root, compress, refresh, row, cancel) {
       node = node.previousSibling;
     return node?.classList?.contains("photo-group") ? node : null;
   }
-  async function insert(files, target) {
+  async function insert(files, target, drop) {
     if (!files.length || fieldset.disabled) return;
     if (files.length + pictures().length > 5) {
       status.textContent = "사진은 최대 5장까지 추가할 수 있습니다.";
       return;
     }
-    const range = caret?.cloneRange() ?? document.createRange();
+    const range = drop?.range ?? caret?.cloneRange() ?? document.createRange();
     if (!body.contains(range.commonAncestorContainer)) {
       range.selectNodeContents(body);
     }
@@ -302,7 +441,8 @@ export function writer(root, compress, refresh, row, cancel) {
       const anchor = document.createTextNode("\u200B");
       if (adjacent && body.contains(adjacent)) {
         const strip = adjacent.firstElementChild;
-        if (target) target.after(...figures);
+        if (target && drop?.before) target.before(...figures);
+        else if (target) target.after(...figures);
         else strip.append(...figures);
         fit(strip);
         selectPhoto(figures[0]);
