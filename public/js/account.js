@@ -1,3 +1,4 @@
+import { storyBody } from "./story.js";
 import { $, api, catalog } from "./common.js";
 import { esc, path } from "./model.js";
 async function load() {
@@ -34,7 +35,7 @@ async function load() {
     (stories
       .map(
         (i) =>
-          `<details><summary>${esc(i.region)} · ${esc(i.title)}</summary>${i.photo ? '<img loading="lazy" src="/api/image?id=' + encodeURIComponent(i.id) + '" alt="여행 사진">' : ""}<p>${esc(i.content)}</p></details>`,
+          `<details><summary>${esc(i.region)} · ${esc(i.title)}</summary>${storyBody(i)}</details>`,
       )
       .join("") || "아직 작성한 여행기가 없습니다.");
 }

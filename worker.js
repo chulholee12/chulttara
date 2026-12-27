@@ -9,6 +9,10 @@ export class Store extends DurableObject {
     this.sql.exec(
       "CREATE TABLE IF NOT EXISTS journal (id TEXT PRIMARY KEY, owner TEXT, region TEXT, title TEXT, content TEXT, photo BLOB)",
     );
+    this.storage = ctx.storage;
+    this.sql.exec(
+      "CREATE TABLE IF NOT EXISTS story_images (story TEXT REFERENCES journal(id) ON DELETE CASCADE, position INTEGER, photo BLOB NOT NULL, PRIMARY KEY(story,position))",
+    );
     this.sql.exec(
       "CREATE TABLE IF NOT EXISTS members(email TEXT PRIMARY KEY,id TEXT UNIQUE,salt TEXT,hash TEXT); CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,profile TEXT,expires INTEGER); CREATE TABLE IF NOT EXISTS attempts(key TEXT PRIMARY KEY,n INTEGER,expires INTEGER)",
     );
@@ -162,7 +166,7 @@ export class Store extends DurableObject {
   stories(user, admin, before) {
     return this.sql
       .exec(
-        "SELECT id, region,title,content, photo IS NOT NULL AS photo, (owner=? OR ?) AS removable FROM journal WHERE owner IS NOT NULL AND id < ? ORDER BY id DESC LIMIT 12",
+        "SELECT id, region,title,content, (SELECT COUNT(*) FROM story_images WHERE story=journal.id) AS images, photo IS NOT NULL AS photo, (owner=? OR ?) AS removable FROM journal WHERE owner IS NOT NULL AND id < ? ORDER BY id DESC LIMIT 12",
         user,
         Number(admin),
         before,
@@ -172,12 +176,33 @@ export class Store extends DurableObject {
   myStories(user) {
     return this.sql
       .exec(
-        "SELECT id,region,title,content,photo IS NOT NULL AS photo FROM journal WHERE owner=? ORDER BY id DESC LIMIT 30",
+        "SELECT id,region,title,content, (SELECT COUNT(*) FROM story_images WHERE story=journal.id) AS images,photo IS NOT NULL AS photo FROM journal WHERE owner=? ORDER BY id DESC LIMIT 30",
         user,
       )
       .toArray();
   }
-  image(id) {
+  saveStory(id, user, region, title, content, photos) {
+    this.storage.transactionSync(() => {
+      this.saveEntry(id, user, region, title, content, null);
+      photos.forEach((photo, index) => {
+        this.sql.exec(
+          "INSERT INTO story_images VALUES(?,?,?)",
+          id,
+          index,
+          photo,
+        );
+      });
+    });
+  }
+  image(id, position) {
+    if (position != null)
+      return this.sql
+        .exec(
+          "SELECT photo FROM story_images WHERE story=? AND position=?",
+          id,
+          position,
+        )
+        .toArray()[0]?.photo;
     return this.sql
       .exec("SELECT photo FROM journal WHERE id=?", id)
       .toArray()[0]?.photo;
@@ -296,7 +321,10 @@ export default {
       return json(await db.stories(user || null, admin, before));
     }
     if (route === "image") {
-      const photo = await db.image(url.searchParams.get("id") || "");
+      const photo = await db.image(
+        url.searchParams.get("id") || "",
+        url.searchParams.get("position"),
+      );
       return photo
         ? new Response(photo, {
             headers: {
@@ -318,7 +346,8 @@ export default {
         return json({}, 403);
       if (!(
         Number(req.headers.get("Content-Length")) > 0 &&
-        Number(req.headers.get("Content-Length")) <= 1050000
+        Number(req.headers.get("Content-Length")) <=
+          (route === "stories" ? 5050000 : 1050000)
       ))
         return json({}, 413);
       const form = await req.formData().catch(() => null);
@@ -327,12 +356,15 @@ export default {
         typeof form.get(k) === "string" ? form.get(k).trim() : "";
       const id = field("season");
       if (route === "cover" && !seasons.includes(id)) return json({}, 400);
-      const file = form.get("photo");
-      let photo = null;
-      if (file) {
+      const files = form.getAll("photo");
+      const inline = route === "stories" && field("layout") === "inline";
+      if (files.length > (inline ? 5 : 1)) return json({}, 400);
+      const photos = [];
+      for (const file of files) {
         if (!(file instanceof File) || file.size > 1000000)
           return json({}, 400);
-        photo = await file.arrayBuffer();
+        const photo = await file.arrayBuffer();
+        photos.push(photo);
         const bytes = new Uint8Array(photo);
         if (
           bytes[0] !== 255 ||
@@ -343,6 +375,7 @@ export default {
         )
           return json({}, 400);
       }
+      const photo = photos[0] ?? null;
       if (route === "cover") {
         if (field("edit") === "banner") {
           const copy = {};
@@ -374,24 +407,23 @@ export default {
       } else {
         const region = field("region"),
           title = field("title"),
-          content = field("content");
+          content = field("content").replace(/\r\n?/g, "\n");
+        const parts = content.split("\uFFFC");
+        if (inline && parts.length !== photos.length + 1) return json({}, 400);
+        const text = inline ? parts.join("") : content;
         if (
           !region ||
           region.length > 40 ||
           !title ||
           title.length > 80 ||
-          !content ||
-          content.length > 3000
+          !text.trim() ||
+          text.length > 3000
         )
           return json({}, 400);
-        await db.saveEntry(
-          Date.now() + "-" + crypto.randomUUID(),
-          user,
-          region,
-          title,
-          content,
-          photo,
-        );
+        const storyId = Date.now() + "-" + crypto.randomUUID();
+        if (inline)
+          await db.saveStory(storyId, user, region, title, content, photos);
+        else await db.saveEntry(storyId, user, region, title, content, photo);
       }
       return json({ ok: true });
     }

@@ -33,7 +33,7 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
         ),
       )
   );
-  const store = new Store({ storage: { sql } });
+  const store = new Store({ storage: { sql, transactionSync: (fn) => fn() } });
   const env = { ADMIN_EMAIL: "admin", STORE: { getByName: () => store } };
   const mf = {
     async dispatchFetch(url, opts) {
@@ -55,7 +55,8 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
       headers["content-type"] = "application/json";
     } else if (fields) {
       body = new FormData();
-      for (const [k, v] of Object.entries(fields)) body.set(k, v);
+      for (const [k, v] of Object.entries(fields))
+        for (const item of [].concat(v)) body.append(k, item);
     }
     const res = await mf.dispatchFetch("http://localhost/api/" + route, {
       headers,
@@ -122,6 +123,42 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
   await call("remove-story", "member", { id: row.id });
   await call("image?id=" + row.id, null, null, 404);
 
+  await t.test("본문 사진 순서, 제한, 마이페이지와 삭제", async () => {
+    const { storyBody } = await import("./public/js/story.js");
+    const second = new Blob([new Uint8Array([255, 216, 255, 255, 217])]);
+    const multi = {
+      ...post,
+      layout: "inline",
+      content: "첫째\uFFFC중간\uFFFC끝",
+      photo: [photo, second],
+    };
+    await call("stories", "member", { ...multi, photo: [photo] }, 400);
+    await call(
+      "stories",
+      "member",
+      {
+        ...multi,
+        photo: Array(6).fill(photo),
+        content: "글" + "\uFFFC".repeat(6),
+      },
+      400,
+    );
+    await call("stories", "member", multi);
+    const [entry] = await (await call("stories")).json();
+    assert.equal(entry.images, 2);
+    const [own] = await (await call("my-stories", "member")).json();
+    assert.equal(storyBody(entry), storyBody(own));
+    assert.match(storyBody(entry), /첫째.*position=0.*중간.*position=1.*끝/);
+    const route = "image?id=" + entry.id + "&position=";
+    for (const [i, file] of multi.photo.entries())
+      assert.equal(
+        (await (await call(route + i)).arrayBuffer()).byteLength,
+        file.size,
+      );
+    await call("remove-story", "other", { id: entry.id }, 403);
+    await call("remove-story", "member", { id: entry.id });
+    await call(route + 1, null, null, 404);
+  });
   await t.test("사이트 계정 가입, 권한 분리, 로그아웃", async () => {
     env.ADMIN_EMAIL = "admin@example.com";
     env.ADMIN_PASSWORD = "test password for admin";

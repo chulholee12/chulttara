@@ -2,9 +2,7 @@ import { $, api } from "./common.js";
 import { esc } from "./model.js";
 
 import { banners } from "./banners.js";
-const imageUrl = (id) => "/api/image?id=" + encodeURIComponent(id);
-const upload =
-  '<input type="file" accept="image/jpeg,image/png,image/webp" aria-label="사진 선택">';
+import { storyBody, writer } from "./story.js";
 async function compress(file) {
   if (file.size > 20000000) throw Error("20MB 이하 사진을 선택하세요.");
   const bitmap = await createImageBitmap(file).catch(() => null);
@@ -29,37 +27,10 @@ async function compress(file) {
     bitmap.close();
   }
 }
-function connect(form, route, refresh) {
-  form.onsubmit = async (e) => {
-    e.preventDefault();
-    const data = new FormData(form);
-    const file = form.querySelector("input[type=file]").files[0];
-    const status = form.querySelector("output");
-    form.querySelector("fieldset").disabled = true;
-    status.textContent = "저장 중…";
-    try {
-      if (file) data.set("photo", await compress(file), "photo.jpg");
-      const res = await fetch("/api/" + route, { method: "POST", body: data });
-      if (!res.ok)
-        throw Error(
-          "저장하지 못했습니다. 로그인 상태와 입력 내용을 확인하세요.",
-        );
-      form.reset();
-      status.textContent = "저장했습니다.";
-      await refresh();
-    } catch (error) {
-      status.textContent = error.message;
-    } finally {
-      form.querySelector("fieldset").disabled = false;
-    }
-  };
-}
 export function journal(account, current) {
   banners(account.admin, current, compress);
   if (account.user) {
-    $("writer").innerHTML =
-      `<details><summary>여행기 쓰기</summary><form><fieldset><label>여행 지역<input name="region" placeholder="예) 강원 강릉시" required maxlength="40"></label><label>제목<input name="title" required maxlength="80"></label><label>여행 이야기<textarea name="content" rows="6" required maxlength="3000"></textarea></label><label>사진 한 장 첨부 (선택 · 최대 20MB)${upload}</label><p>글과 사진은 누구나 볼 수 있습니다.</p><button class="primary">여행기 게시</button><output role="status"></output></fieldset></form></details>`;
-    connect($("writer").querySelector("form"), "stories", () => list());
+    writer($("writer"), compress, () => list());
   } else
     $("writer").innerHTML = account.enabled
       ? '<a href="/auth/">로그인하고 여행기 쓰기 →</a>'
@@ -81,7 +52,7 @@ export function journal(account, current) {
           "ko-KR",
           { timeZone: "Asia/Seoul" },
         );
-        article.innerHTML = `<small>${esc(row.region)} · ${date}</small><h3>${esc(row.title)}</h3>${row.photo ? '<img loading="lazy" alt="여행 사진" src="' + imageUrl(row.id) + '">' : ""}<p>${esc(row.content)}</p>`;
+        article.innerHTML = `<small>${esc(row.region)} · ${date}</small><h3>${esc(row.title)}</h3>${storyBody(row)}`;
         if (row.removable) {
           const button = document.createElement("button");
           button.className = "outline";
