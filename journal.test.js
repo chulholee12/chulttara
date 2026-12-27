@@ -306,6 +306,7 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
         const request = new Request("http://chulttara.com" + path, { method });
         const response = await worker.fetch(request, env);
         assert.equal(response.status, 301);
+        assert.equal(response.headers.get("vary"), "User-Agent");
         assert.equal(response.headers.get("location"), "https://chulttara.com" + path);
       }
     }
@@ -317,7 +318,7 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
     const season = seasonOf(currentMonth());
     await call("cover", "admin", { season, photo });
     const version = await store.bannerVersion(season);
-    for (const path of ["/images/hero.webp", "/images/share.jpg", "/preview/home-9d74e83c3748.jpg", "/preview/banner-1-original.jpg", `/preview/photo-${bannerDefaults[season]}-${version}.jpg`]) {
+    for (const path of ["/images/hero.webp", "/images/share.jpg", "/preview/home-9d74e83c3748.jpg", "/preview/banner-1-original.jpg", `/preview/kakao-${bannerDefaults[season]}-${version}.jpg`, `/preview/photo-${bannerDefaults[season]}-${version}.jpg`]) {
       for (const method of ["GET", "HEAD"]) {
         const response = await worker.fetch(new Request("https://chulttara.com" + path, { method }), env);
         assert.equal(response.headers.get("content-type"), "image/jpeg");

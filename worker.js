@@ -442,13 +442,18 @@ export default {
     const url = new URL(req.url),
       route = url.pathname.slice(5);
     const readOnly = req.method === "GET" || req.method === "HEAD";
-    if (readOnly && url.pathname === "/" && url.origin === "http://chulttara.com") {
+    const httpHome = readOnly && url.pathname === "/" && url.origin === "http://chulttara.com";
+    const httpPreview = httpHome && (req.headers.get("User-Agent") || "").toLowerCase().includes("kakaotalk-scrap/");
+    if (httpHome && !httpPreview) {
       url.protocol = "https:";
-      return Response.redirect(url.href, 301);
+      return new Response(null, {
+        status: 301,
+        headers: { Location: url.href, Vary: "User-Agent", "Cache-Control": "no-store" },
+      });
     }
     if (readOnly && (url.pathname === "/images/share.jpg" ||
         url.pathname === "/images/hero.webp" ||
-        /^\/preview\/(home-[a-f0-9]+|(?:photo|banner)-\d+-(original|[a-f0-9-]+))\.jpg$/.test(url.pathname))) {
+        /^\/preview\/(home-[a-f0-9]+|(?:photo|banner|kakao)-\d+-(original|[a-f0-9-]+))\.jpg$/.test(url.pathname))) {
       const season = seasonOf(currentMonth());
       const photo = await env.STORE.getByName("chulttara").image(season, null);
       if (!photo)
@@ -469,10 +474,11 @@ export default {
       const season = seasonOf(currentMonth());
       const version = await env.STORE.getByName("chulttara").bannerVersion(season)
         .catch(() => null);
+      if (httpPreview) url.protocol = "https:";
       const page = await env.ASSETS.fetch(new Request(url));
       if (!page.ok) return page;
       const image = version
-        ? `/preview/photo-${bannerDefaults[season]}-${version}.jpg`
+        ? `/preview/${httpPreview ? "kakao" : "photo"}-${bannerDefaults[season]}-${version}.jpg`
         : "/images/" + bannerDefaults[season] + ".webp";
       const response = new HTMLRewriter()
         .on('meta[property="og:image"]', {
@@ -481,6 +487,19 @@ export default {
           },
         })
         .transform(page);
+      if (httpPreview) {
+        // Only public metadata is needed over HTTP. Keep forms and scripts on HTTPS.
+        const html = req.method === "HEAD" ? null : await response.text();
+        const head = html?.split("</head>", 1)[0];
+        return new Response(head ? head + '</head><body><a href="https://chulttara.com/">철따라</a></body></html>' : null, {
+          headers: {
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "no-store",
+            "Content-Security-Policy": "default-src 'none'",
+            Vary: "User-Agent",
+          },
+        });
+      }
       response.headers.delete("ETag");
       response.headers.set("Cache-Control", "no-store");
       return req.method === "HEAD" ? new Response(null, response) : response;
