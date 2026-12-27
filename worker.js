@@ -442,7 +442,12 @@ export default {
     const url = new URL(req.url),
       route = url.pathname.slice(5);
     const readOnly = req.method === "GET" || req.method === "HEAD";
+    if (readOnly && url.pathname === "/" && url.origin === "http://chulttara.com") {
+      url.protocol = "https:";
+      return Response.redirect(url.href, 301);
+    }
     if (readOnly && (url.pathname === "/images/share.jpg" ||
+        url.pathname === "/images/hero.webp" ||
         /^\/preview\/(home-[a-f0-9]+|(?:photo|banner)-\d+-(original|[a-f0-9-]+))\.jpg$/.test(url.pathname))) {
       const season = seasonOf(currentMonth());
       const photo = await env.STORE.getByName("chulttara").image(season, null);
