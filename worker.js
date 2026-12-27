@@ -1,6 +1,7 @@
 import { authenticate, localIdentity } from "./auth.js";
 import { DurableObject } from "cloudflare:workers";
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { bannerDefaults, currentMonth, seasonOf } from "./public/js/model.js";
 import items from "./public/data/items.json";
 function readLayout(row) {
   const layout = JSON.parse(row.widths ?? "[]");
@@ -221,6 +222,10 @@ export class Store extends DurableObject {
   endSession(key) {
     this.sql.exec("DELETE FROM sessions WHERE token=?", key);
   }
+  async bannerVersion(id) {
+    if (!this.covers().includes(id)) return null;
+    return (await this.storage.get("banner-version:" + id)) ?? "original";
+  }
   covers() {
     return this.sql
       .exec("SELECT id FROM journal WHERE owner IS NULL AND photo IS NOT NULL")
@@ -247,6 +252,7 @@ export class Store extends DurableObject {
       photo,
       Number(clearPhoto),
     );
+    if (photo) return this.storage.put("banner-version:" + id, crypto.randomUUID());
   }
   stories(user, admin, before, limit = 12) {
     return this.sql
@@ -334,6 +340,7 @@ export class Store extends DurableObject {
       content,
       photo,
     );
+    if (!owner && photo) return this.storage.put("banner-version:" + id, crypto.randomUUID());
   }
   removeEntry(id, user, admin) {
     return this.sql.exec(
@@ -434,6 +441,26 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url),
       route = url.pathname.slice(5);
+    if (url.pathname === "/" && req.method === "GET") {
+      const page = await env.ASSETS.fetch(new Request(url));
+      if (!page.ok) return page;
+      const season = seasonOf(currentMonth());
+      const version = await env.STORE.getByName("chulttara").bannerVersion(season)
+        .catch(() => null);
+      const image = version
+        ? "/api/image?id=" + encodeURIComponent(season) + "&v=" + version
+        : "/images/" + bannerDefaults[season] + ".webp";
+      const response = new HTMLRewriter()
+        .on('meta[property="og:image"]', {
+          element(tag) {
+            tag.setAttribute("content", new URL(image, "https://chulttara.com").href);
+          },
+        })
+        .transform(page);
+      response.headers.delete("ETag");
+      response.headers.set("Cache-Control", "no-store");
+      return response;
+    }
     if (
       !url.pathname.startsWith("/api/") &&
       !/^\/(login|admin|member)\//.test(url.pathname)

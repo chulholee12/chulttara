@@ -1,6 +1,6 @@
 import { $, api } from "./common.js";
 
-const defaults = { 봄: 5, 여름: 8, 가을: 11, 겨울: 1 };
+import { bannerDefaults as defaults } from "./model.js";
 const selectors = {
   eyebrow: ".eyebrow",
   headline: "h1",

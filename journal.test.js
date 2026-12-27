@@ -10,6 +10,7 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
       () =>
         "const items = " + readFileSync("public/data/items.json", "utf8") + ";",
     )
+    .replace("./public/js/model.js", new URL("./public/js/model.js", import.meta.url).href)
     .replace("./auth.js", new URL("./auth.js", import.meta.url).href)
     .replace(/^import .* from "(jose|\.\/public\/data\/items.json)";$/gm, "")
     .replace(
@@ -307,6 +308,10 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
     (await (await call("image?id=봄")).arrayBuffer()).byteLength,
     photo.size,
   );
+  const version = await store.bannerVersion(season);
+  assert.ok(version);
+  await call("cover", "admin", { season, photo });
+  assert.notEqual(await store.bannerVersion(season), version);
   await call("cover", "admin", { season, reset: "yes" });
   assert.deepEqual(await (await call("covers")).json(), []);
   await t.test(

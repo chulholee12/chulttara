@@ -3,11 +3,12 @@ import {
   writeFileSync as write,
   mkdirSync,
 } from "node:fs";
-import { esc, path, info } from "../public/js/model.js";
+import { esc, path, info, bannerDefaults, currentMonth, seasonOf } from "../public/js/model.js";
 const items = JSON.parse(read("public/data/items.json"));
 const host = "https://chulttara.com";
+const homeImage = bannerDefaults[seasonOf(currentMonth())] + ".webp";
 const meta = (title, description, url) =>
-  `<title>${esc(title)}</title><meta name="description" content="${esc(description)}"><link rel="canonical" href="${host + url}"><meta property="og:url" content="${host + url}"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}"><meta property="og:image" content="${host}/images/share.jpg"><meta name="twitter:card" content="summary_large_image">`;
+  `<title>${esc(title)}</title><meta name="description" content="${esc(description)}"><link rel="canonical" href="${host + url}"><meta property="og:url" content="${host + url}"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}"><meta property="og:image" content="${host}/images/${url === "/" ? homeImage : "share.jpg"}"><meta name="twitter:card" content="summary_large_image">`;
 const template = read("scripts/template.html", "utf8");
 const sections = [
   {

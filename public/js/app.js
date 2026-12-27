@@ -2,6 +2,7 @@ import { journal } from "./journal.js";
 import {
   select,
   seasonOf,
+  currentMonth,
   recommend,
   esc,
   path,
@@ -17,12 +18,7 @@ const all = await catalog(),
   items = all.filter((i) => i.cat !== "산지"),
   ideas = await (await fetch("/data/seasons.json")).json();
 const each = (selector, fn) => document.querySelectorAll(selector).forEach(fn);
-const current = Number(
-  new Intl.DateTimeFormat("en-US", {
-    month: "numeric",
-    timeZone: "Asia/Seoul",
-  }).format(new Date()),
-);
+const current = currentMonth();
 const pageCategory = document.body.dataset.category;
 const state = {
   season: pageCategory ? "" : seasonOf(current),

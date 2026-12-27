@@ -1,5 +1,11 @@
 export const seasonOf = (m) =>
   ["겨울", "봄", "여름", "가을"][Math.floor((m % 12) / 3)];
+export const bannerDefaults = { 봄: 5, 여름: 8, 가을: 11, 겨울: 1 };
+export const currentMonth = () =>
+  Number(new Intl.DateTimeFormat("en-US", {
+    month: "numeric",
+    timeZone: "Asia/Seoul",
+  }).format(new Date()));
 export const esc = (s) =>
   String(s)
     .replaceAll("&", "&amp;")
