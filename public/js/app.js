@@ -53,7 +53,6 @@ if (account.user) {
     panel.hidden = !open;
     trigger.setAttribute("aria-expanded", String(open));
     if (open) {
-      menu(false);
       panel.elements.email.focus();
     } else {
       panel.elements.password.value = "";
@@ -93,13 +92,6 @@ if (account.user) {
     }
   };
 }
-function menu(open) {
-  $("mobileNav").classList.toggle("open", open);
-  $("menu").setAttribute("aria-expanded", open);
-  $("menu").setAttribute("aria-label", open ? "메뉴 닫기" : "메뉴 열기");
-}
-$("menu").onclick = () => menu(!$("mobileNav").classList.contains("open"));
-each(".mobile-nav a", (a) => a.addEventListener("click", () => menu(false)));
 $("count").textContent = state.saved.size;
 $("showSaved").onclick = () => location.assign("/?saved=1");
 if ($("shop")) shop(items, account);

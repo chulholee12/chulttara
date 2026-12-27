@@ -37,7 +37,7 @@ test("고유 주소, 이미지 및 안전한 설명 렌더링", () => {
   }
 });
 
-test("상단 메뉴와 모바일 메뉴는 각각 독립된 카테고리 페이지로 연결된다", () => {
+test("PC와 모바일의 공통 상단 메뉴는 독립된 카테고리 페이지로 연결된다", () => {
   const home = readFileSync("public/index.html", "utf8");
   for (const [slug, category] of Object.entries({
     travel: "여행",
@@ -48,10 +48,10 @@ test("상단 메뉴와 모바일 메뉴는 각각 독립된 카테고리 페이�
   })) {
     const url = "/" + slug + "/";
     const html = readFileSync("public" + url + "index.html", "utf8");
-    assert.equal(home.split('href="' + url + '"').length - 1, 2);
+    assert.equal(home.split('href="' + url + '"').length - 1, 1);
     assert.equal(
       html.split('href="' + url + '" aria-current="page"').length - 1,
-      2,
+      1,
     );
     assert.ok(html.includes('data-category="' + category + '"'));
     assert.ok(html.includes('href="https://chulttara.com' + url + '"'));

@@ -92,6 +92,12 @@ input:focus-visible {
   font-size: 14px;
   font-weight: 700;
 }
+.navlinks a {
+  display:grid;
+  place-items:center;
+  min-height:44px;
+  white-space:nowrap;
+}
 .navlinks a:hover {
   color: var(--green);
 }
@@ -119,9 +125,6 @@ input:focus-visible {
   stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-.menu {
-  display: none;
 }
 .hero {
   background-color: var(--ink);
@@ -469,9 +472,6 @@ input:focus-visible {
   height: 33px;
   background-size: 59px;
 }
-.mobile-nav {
-  display: none;
-}
 dialog {
   border: 0;
   padding: 0;
@@ -576,13 +576,6 @@ dialog .photo {
   .brand small {
     font-size: 9px;
   }
-  .navlinks {
-    display: none;
-  }
-  .menu {
-    display: inline-flex;
-    padding: 10px;
-  }
   .saved-top {
     padding: 10px;
   }
@@ -592,19 +585,6 @@ dialog .photo {
   .nav-actions {
     display: flex;
     gap: 6px;
-  }
-  .mobile-nav.open {
-    display: flex;
-    flex-direction: column;
-    padding: 0 16px 12px;
-    gap: 4px;
-  }
-  .mobile-nav a {
-    padding: 12px;
-    border-radius: 8px;
-    background: #f6faf7;
-    font-weight: bold;
-    font-size: 14px;
   }
   .hero {
     min-height: 410px;
@@ -893,12 +873,46 @@ iframe {
 @media(max-width:1080px){.navlinks{gap:12px;font-size:13px}}
 @media(max-width:420px){.nav .wordmark{font-size:12px;letter-spacing:1px}.nav .symbol{width:28px;height:28px}.nav{gap:6px}#account{font-size:12px}}
 .nav-actions {display:flex;align-items:center;gap:10px;flex:none}
-@media(min-width:681px) and (max-width:940px){
-.navlinks {display:none}
-.menu {display:inline-flex}
-.mobile-nav.open {display:flex;flex-wrap:wrap;gap:18px;padding:16px}
+@media (min-width: 768px) and (max-width: 940px) {
+  .nav {gap:12px}
+  .nav .wordmark {font-size:14px;letter-spacing:1px}
+  .nav .symbol {width:34px;height:34px;background-size:62px}
+  .nav-actions {gap:6px}
+  .nav .saved-top {padding:9px;gap:5px;font-size:13px}
+  .nav #account {padding:10px 12px;font-size:13px}
 }
-@media(max-width:680px){#account span{display:none}}
+@media (min-width:768px) and (max-width:850px) {
+  .saved-top span {display:none}
+}
+@media (max-width: 767px) {
+  .top .nav {
+    display:grid;
+    grid-template-columns:1fr auto;
+    grid-template-rows:62px auto;
+    height:auto;
+    gap:0;
+    width:100%;
+    padding-inline:clamp(10px,3vw,24px);
+  }
+  .nav-actions {grid-area:1 / 2}
+  .navlinks {
+    grid-area:2 / 1 / 3 / -1;
+    justify-content:space-between;
+    flex-wrap:wrap;
+    border-top:1px solid var(--line);
+    font-size:clamp(12px,3.55vw,15px);
+    gap:0 6px;
+  }
+  .navlinks a {flex:auto}
+  #discover, #market, #shop, #shop article, #orders, .journal {scroll-margin-top:116px}
+}
+@media (min-width: 480px) and (max-width: 680px) {
+  .saved-top span {display:inline}
+}
+@media (max-width: 359px) {
+  .nav .saved-top {padding:7px;gap:4px}
+  .navlinks {letter-spacing:-.35px;column-gap:4px}
+}
 
 .account-menu {position:relative}
 #account {display:inline-block;padding:10px 17px;border-radius:24px}
