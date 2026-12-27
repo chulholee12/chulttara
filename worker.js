@@ -441,14 +441,33 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url),
       route = url.pathname.slice(5);
-    if (url.pathname === "/" && req.method === "GET") {
+    const readOnly = req.method === "GET" || req.method === "HEAD";
+    if (readOnly && (url.pathname === "/images/share.jpg" ||
+        /^\/preview\/banner-\d+-(original|[a-f0-9-]+)\.jpg$/.test(url.pathname))) {
+      const season = seasonOf(currentMonth());
+      const photo = await env.STORE.getByName("chulttara").image(season, null);
+      if (!photo)
+        return env.ASSETS.fetch(new Request(
+          new URL("/images/" + bannerDefaults[season] + ".webp", url),
+          { method: req.method },
+        ));
+      return new Response(req.method === "HEAD" ? null : photo, {
+        headers: {
+          "Content-Type": "image/jpeg",
+          "Content-Length": String(photo.byteLength),
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    }
+    if (url.pathname === "/" && readOnly) {
       const page = await env.ASSETS.fetch(new Request(url));
       if (!page.ok) return page;
       const season = seasonOf(currentMonth());
       const version = await env.STORE.getByName("chulttara").bannerVersion(season)
         .catch(() => null);
       const image = version
-        ? "/api/image?id=" + encodeURIComponent(season) + "&v=" + version
+        ? `/preview/banner-${bannerDefaults[season]}-${version}.jpg`
         : "/images/" + bannerDefaults[season] + ".webp";
       const response = new HTMLRewriter()
         .on('meta[property="og:image"]', {
@@ -459,7 +478,7 @@ export default {
         .transform(page);
       response.headers.delete("ETag");
       response.headers.set("Cache-Control", "no-store");
-      return response;
+      return req.method === "HEAD" ? new Response(null, response) : response;
     }
     if (
       !url.pathname.startsWith("/api/") &&
