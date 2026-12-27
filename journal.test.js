@@ -301,22 +301,22 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
     },
   );
   await t.test("HTTP 홈 요청은 검색 매개변수를 유지하고 HTTPS로 이동한다", async () => {
-    const response = await worker.fetch(new Request("http://chulttara.com/?q=1"), env);
-    assert.equal(response.status, 301);
-    assert.equal(response.headers.get("location"), "https://chulttara.com/?q=1");
+    for (const method of ["GET", "HEAD"]) {
+      for (const path of ["/", "/?q=1"]) {
+        const request = new Request("http://chulttara.com" + path, { method });
+        const response = await worker.fetch(request, env);
+        assert.equal(response.status, 301);
+        assert.equal(response.headers.get("location"), "https://chulttara.com" + path);
+      }
+    }
+    const html = readFileSync("public/index.html", "utf8");
+    assert.ok(html.includes('property="og:url" content="https://chulttara.com/"'));
   });
   await t.test("기존 공유 주소와 새 JPG 주소에서 현재 배너를 제공한다", async () => {
     const { currentMonth, seasonOf, bannerDefaults } = await import("./public/js/model.js");
     const season = seasonOf(currentMonth());
     await call("cover", "admin", { season, photo });
     const version = await store.bannerVersion(season);
-    for (const origin of ["http://chulttara.com", "https://chulttara.com"]) {
-      const home = await worker.fetch(new Request(origin), env);
-      assert.equal(home.status, 302);
-      assert.equal(home.headers.get("cache-control"), "no-store");
-      assert.equal(home.headers.get("location"),
-        `https://chulttara.com/?ct_photo=${bannerDefaults[season]}-${version}`);
-    }
     for (const path of ["/images/hero.webp", "/images/share.jpg", "/preview/home-9d74e83c3748.jpg", "/preview/banner-1-original.jpg", `/preview/photo-${bannerDefaults[season]}-${version}.jpg`]) {
       for (const method of ["GET", "HEAD"]) {
         const response = await worker.fetch(new Request("https://chulttara.com" + path, { method }), env);
