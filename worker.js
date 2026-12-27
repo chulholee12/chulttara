@@ -443,13 +443,9 @@ export default {
       route = url.pathname.slice(5);
     const readOnly = req.method === "GET" || req.method === "HEAD";
     const httpHome = readOnly && url.pathname === "/" && url.origin === "http://chulttara.com";
-    const httpPreview = httpHome && (req.headers.get("User-Agent") || "").toLowerCase().includes("kakaotalk-scrap/");
-    if (httpHome && !httpPreview) {
+    if (httpHome) {
       url.protocol = "https:";
-      return new Response(null, {
-        status: 301,
-        headers: { Location: url.href, Vary: "User-Agent", "Cache-Control": "no-store" },
-      });
+      return Response.redirect(url.href, 301);
     }
     if (readOnly && (url.pathname === "/images/share.jpg" ||
         url.pathname === "/images/hero.webp" ||
@@ -474,11 +470,10 @@ export default {
       const season = seasonOf(currentMonth());
       const version = await env.STORE.getByName("chulttara").bannerVersion(season)
         .catch(() => null);
-      if (httpPreview) url.protocol = "https:";
       const page = await env.ASSETS.fetch(new Request(url));
       if (!page.ok) return page;
       const image = version
-        ? `/preview/${httpPreview ? "kakao" : "photo"}-${bannerDefaults[season]}-${version}.jpg`
+        ? `/preview/photo-${bannerDefaults[season]}-${version}.jpg`
         : "/images/" + bannerDefaults[season] + ".webp";
       const response = new HTMLRewriter()
         .on('meta[property="og:image"]', {
@@ -487,19 +482,6 @@ export default {
           },
         })
         .transform(page);
-      if (httpPreview) {
-        // Only public metadata is needed over HTTP. Keep forms and scripts on HTTPS.
-        const html = req.method === "HEAD" ? null : await response.text();
-        const head = html?.split("</head>", 1)[0];
-        return new Response(head ? head + '</head><body><a href="https://chulttara.com/">철따라</a></body></html>' : null, {
-          headers: {
-            "Content-Type": "text/html; charset=utf-8",
-            "Cache-Control": "no-store",
-            "Content-Security-Policy": "default-src 'none'",
-            Vary: "User-Agent",
-          },
-        });
-      }
       response.headers.delete("ETag");
       response.headers.set("Cache-Control", "no-store");
       return req.method === "HEAD" ? new Response(null, response) : response;

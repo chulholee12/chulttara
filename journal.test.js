@@ -303,11 +303,15 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
   await t.test("HTTP 홈 요청은 검색 매개변수를 유지하고 HTTPS로 이동한다", async () => {
     for (const method of ["GET", "HEAD"]) {
       for (const path of ["/", "/?q=1"]) {
-        const request = new Request("http://chulttara.com" + path, { method });
-        const response = await worker.fetch(request, env);
-        assert.equal(response.status, 301);
-        assert.equal(response.headers.get("vary"), "User-Agent");
-        assert.equal(response.headers.get("location"), "https://chulttara.com" + path);
+        for (const agent of ["Mozilla/5.0", "facebookexternalhit/1.1;kakaotalk-scrap/1.0"]) {
+          const request = new Request("http://chulttara.com" + path, {
+            method,
+            headers: { "User-Agent": agent },
+          });
+          const response = await worker.fetch(request, env);
+          assert.equal(response.status, 301);
+          assert.equal(response.headers.get("location"), "https://chulttara.com" + path);
+        }
       }
     }
     const html = readFileSync("public/index.html", "utf8");
