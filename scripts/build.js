@@ -124,7 +124,7 @@ for (const i of items) {
         '<script type="application/ld+json">' +
         JSON.stringify(schema).replaceAll("<", "\\u003c") +
         "</script>",
-      `<h1>${esc(i.title)}</h1><img class="photo" src="/images/${i.id}.webp" alt=""><section id="guide" data-id="${i.id}">${info(i)}</section><button class="outline" id="share">공유하기</button><script type="module" src="/js/guide.js"></script>`,
+      `<h1>${esc(i.title)}</h1><img class="photo" src="/images/${i.id}.webp" alt=""><section id="guide" data-id="${i.id}">${info(i, false)}</section><button class="outline" id="share" hidden>공유하기</button><script type="module" src="/js/guide.js"></script>`,
     ),
   );
 }

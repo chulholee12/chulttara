@@ -9,10 +9,39 @@ function readLayout(row) {
     ? { ...row, widths: layout, positions: [] }
     : { ...row, ...layout };
 }
+function validateActions(input) {
+  const actions = {};
+  for (const key of ["map", "tourism", "food", "detail", "share"]) {
+    if (typeof input?.[key] !== "boolean") return null;
+    actions[key] = input[key];
+  }
+  for (const key of ["mapUrl", "tourismUrl", "foodUrl"]) {
+    const value = input[key] ?? "";
+    if (typeof value !== "string" || value.length > 2048) return null;
+    actions[key] = "";
+    if (!value) continue;
+    let url;
+    try {
+      url = new URL(value);
+    } catch {
+      return null;
+    }
+    if (url.protocol !== "https:" || url.username || url.password) return null;
+    if (key === "tourismUrl" && !/(^|\.)visitkorea\.or\.kr$/.test(url.hostname))
+      return null;
+    actions[key] = url.href;
+  }
+  if (actions.tourism && !actions.tourismUrl) return null;
+  return actions;
+}
+
 export class Store extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
+    this.sql.exec(
+      "CREATE TABLE IF NOT EXISTS place_actions (id INTEGER PRIMARY KEY, settings TEXT NOT NULL)",
+    );
     this.sql.exec(
       "CREATE TABLE IF NOT EXISTS journal (id TEXT PRIMARY KEY, owner TEXT, region TEXT, title TEXT, content TEXT, photo BLOB)",
     );
@@ -320,6 +349,21 @@ export class Store extends DurableObject {
   put(key, value) {
     return this.ctx.storage.put(key, value);
   }
+  saveActions(id, actions) {
+    this.sql.exec(
+      "INSERT OR REPLACE INTO place_actions(id, settings) VALUES(?,?)",
+      id,
+      JSON.stringify(actions),
+    );
+  }
+  async catalogEdits() {
+    const edits = { ...(await this.get("edits")) };
+    for (const { id, settings } of this.sql
+      .exec("SELECT id, settings FROM place_actions")
+      .toArray())
+      edits[id] = { ...edits[id], actions: JSON.parse(settings) };
+    return edits;
+  }
   async edit(id, value) {
     const edits = (await this.get("edits")) || {};
     edits[id] = value;
@@ -381,7 +425,7 @@ export default {
     const db = env.STORE.getByName("chulttara");
     if (route === "places" && req.method === "GET")
       return json(await db.places());
-    if (route === "edits") return json((await db.get("edits")) || {});
+    if (route === "edits") return json(await db.catalogEdits());
     if (
       url.pathname.startsWith("/api/") &&
       ["signup", "forgot", "reset", "signin", "logout"].includes(route)
@@ -484,6 +528,14 @@ export default {
         if (!["여행", "먹거리", "휴식", "산지"].includes(cat))
           return json({}, 400);
         const data = { cat };
+        if (form.has("actions")) {
+          try {
+            data.actions = validateActions(JSON.parse(field("actions")));
+          } catch {
+            return json({}, 400);
+          }
+          if (!data.actions) return json({}, 400);
+        }
         for (const [key, max] of Object.entries({
           place: 80,
           region: 40,
@@ -660,10 +712,18 @@ export default {
       /^\d{13}-[a-f0-9-]{36}$/.test(body.id)
     )
       return json({}, (await db.removeEntry(body.id, user, admin)) ? 200 : 403);
-    const additions =
-      route === "saved" || route === "edit" ? await db.placeIds() : [];
+    if (route === "place-actions" && !admin) return json({}, 403);
+    const additions = ["saved", "edit", "place-actions"].includes(route)
+      ? await db.placeIds()
+      : [];
     const valid = (id) =>
       items.some((i) => i.id === id) || additions.includes(id);
+    if (route === "place-actions") {
+      const actions = validateActions(body?.actions);
+      if (!valid(body?.id) || !actions) return json({}, 400);
+      await db.saveActions(body.id, actions);
+      return json({ actions });
+    }
     if (
       route === "saved" &&
       Array.isArray(body) &&

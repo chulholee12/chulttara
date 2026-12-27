@@ -7,6 +7,8 @@ import {
   path,
   info,
   mapLink,
+  pageActions,
+  actionsFor,
   photoUrl,
 } from "./model.js";
 import { $, catalog, api, share, signIn } from "./common.js";
@@ -96,10 +98,17 @@ if (account.user) {
 }
 $("count").textContent = state.saved.size;
 $("showSaved").onclick = () => location.assign("/?saved=1");
+document.addEventListener("click", (e) => {
+  const button = e.target.closest("button[data-share]");
+  if (!button) return;
+  const item = all.find((i) => i.id === Number(button.dataset.share));
+  if (item && actionsFor(item).share)
+    share(button, location.origin + path(item));
+});
 if ($("shop")) shop(all, account);
 if (account.admin && ($("discover") || $("shop"))) {
   import("./place-admin.js").then(({ mount }) =>
-    mount(pageCategory || ($("discover") ? "여행" : "산지")),
+    mount(pageCategory || ($("discover") ? "여행" : "산지"), all),
   );
 }
 if ($("stories")) journal(account, seasonOf(current));
@@ -177,6 +186,7 @@ function discover() {
     $("atlas").innerHTML =
       '<strong>지역을 선택해 주변 지도 보기</strong><div class="row">' +
       result
+        .filter((i) => actionsFor(i).map)
         .map(
           (i) =>
             `<button class="outline" data-area="${i.id}">${esc(i.region + " · " + i.place)}</button>`,
@@ -271,8 +281,7 @@ function discover() {
     }
     const i = items.find((i) => i.id === Number(b.dataset.id));
     $("detailContent").innerHTML =
-      `<img class="photo" src="${photoUrl(i)}" alt=""><div class="dialog-body">${info(i)}<div class="row"><a class="outline" href="${path(i)}">상세 페이지</a><button id="share" class="outline">공유하기</button></div></div>`;
-    $("share").onclick = (e) => share(e.target, location.origin + path(i));
+      `<img class="photo" src="${photoUrl(i)}" alt=""><div class="dialog-body">${info(i)}${pageActions(i)}</div>`;
     $("detail").showModal();
     $("detail").scrollTop = 0;
   };
@@ -282,17 +291,18 @@ function discover() {
   };
   render();
 
+  document.addEventListener("place-actions-updated", render);
   $("atlas").onclick = (e) => {
     const i = items.find((i) => i.id === Number(e.target.dataset.area));
     if (!i) return;
     if (!i.center) {
       $("area").innerHTML =
-        `<a href="${mapLink(i)}" target="_blank" rel="noopener">${esc(i.place)} 지도 및 길찾기 ↗</a>`;
+        `<a href="${esc(mapLink(i))}" target="_blank" rel="noopener">${esc(i.place)} 지도 및 길찾기 ↗</a>`;
       return;
     }
     const [x, y] = i.center;
     $("area").innerHTML =
-      `<iframe loading="lazy" title="${esc(i.region)} 주변 지도" src="https://www.openstreetmap.org/export/embed.html?bbox=${x - 0.13},${y - 0.08},${x + 0.13},${y + 0.08}&amp;layer=mapnik"></iframe><p>지역 중심의 대략적인 범위입니다. 목적지는 길찾기에서 확인하세요.</p><a href="${mapLink(i)}">${esc(i.place)} 길찾기 ↗</a>`;
+      `<iframe loading="lazy" title="${esc(i.region)} 주변 지도" src="https://www.openstreetmap.org/export/embed.html?bbox=${x - 0.13},${y - 0.08},${x + 0.13},${y + 0.08}&amp;layer=mapnik"></iframe><p>지역 중심의 대략적인 범위입니다. 목적지는 길찾기에서 확인하세요.</p><a href="${esc(mapLink(i))}">${esc(i.place)} 길찾기 ↗</a>`;
   };
   $("calendar").innerHTML =
     "<summary>열두 달 제철 달력</summary>" +

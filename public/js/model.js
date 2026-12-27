@@ -65,13 +65,58 @@ export const photoUrl = (i) =>
     : "/images/" + i.id + ".webp";
 export const path = (i) =>
   i.custom ? "/guide/?id=" + i.id : "/guide/" + i.id + "/";
+export function actionsFor(i) {
+  return (
+    i.actions ?? {
+      map: true,
+      tourism: !!i.source,
+      food: true,
+      detail: true,
+      share: true,
+      tourismUrl: i.source || "",
+      mapUrl: "",
+      foodUrl: "",
+    }
+  );
+}
 export const mapLink = (i) =>
+  actionsFor(i).mapUrl ||
   "https://map.naver.com/p/search/" +
-  encodeURIComponent(i.address && i.custom ? i.address : i.place);
-export function info(i) {
-  if (i.custom) {
-    const months = i.months.length === 12 ? "연중" : i.months.join("·") + "월";
-    return `<div class="meta">${esc(i.region)} · ${esc(i.cat)} · ${months}</div><h2>${esc(i.place)}</h2><p class="place-copy">${esc(i.detail)}</p>${i.course ? "<h3>추천 코스</h3><p>" + esc(i.course) + "</p>" : ""}${i.address ? "<p>" + esc(i.address) + "</p>" : ""}${i.tip ? "<h3>방문 전 참고</h3><p>" + esc(i.tip) + "</p>" : ""}<a class="primary" href="${mapLink(i)}" target="_blank" rel="noopener">지도 및 길찾기 ↗</a>`;
-  }
-  return `<div class="meta">${esc(i.region)} · ${i.cat} · 추천 ${i.months.join("·")}월</div><h2>${esc(i.place)}</h2><p>${esc(i.detail)}</p><h3>추천 코스</h3><p>${esc(i.course)}</p><p>${esc(i.address)}</p><h3>방문 전 참고</h3><p>${esc(i.tip)}</p><div class="filters"><a class="primary" href="${mapLink(i)}" target="_blank" rel="noopener">지도 및 길찾기 ↗</a><a class="outline" href="${esc(i.source)}">한국관광공사 안내 ↗</a><a class="outline" href="https://map.naver.com/p/search/${encodeURIComponent(i.place + " 맛집")}">주변 맛집</a></div><p class="notice">장소 자료 확인 2026.12.27 · 사진은 AI 생성 예시입니다. 이용 시간, 요금, 교통과 주차는 출발 전 안내 페이지에서 확인하세요.</p>${i.cat === "먹거리" ? '<a class="outline" href="/market/?product=' + i.id + '">산지 이야기 보기 →</a>' : ""}`;
+    encodeURIComponent(i.address && i.custom ? i.address : i.place);
+
+export function placeLinks(i) {
+  const a = actionsFor(i);
+  const links = [];
+  const external = (url, label, style = "outline") =>
+    links.push(
+      `<a class="${style}" href="${esc(url)}" target="_blank" rel="noopener">${label}</a>`,
+    );
+  if (a.map) external(mapLink(i), "지도 및 길찾기 ↗", "primary");
+  if (a.tourism && a.tourismUrl) external(a.tourismUrl, "한국관광공사 안내 ↗");
+  if (a.food)
+    external(
+      a.foodUrl ||
+        "https://map.naver.com/p/search/" +
+          encodeURIComponent(i.place + " 맛집"),
+      "주변 맛집",
+    );
+  return links.length
+    ? '<div class="filters">' + links.join("") + "</div>"
+    : "";
+}
+export function pageActions(i) {
+  const a = actionsFor(i);
+  if (!a.detail && !a.share) return "";
+  return `<div class="row">${a.detail ? `<a class="outline" href="${path(i)}">상세 페이지</a>` : ""}${a.share ? `<button type="button" data-share="${i.id}" class="outline">공유하기</button>` : ""}</div>`;
+}
+export function info(i, includeLinks = true) {
+  const links = includeLinks ? placeLinks(i) : "";
+  const months =
+    i.months.length === 12 ? "연중" : "추천 " + i.months.join("·") + "월";
+  const content = `<div class="meta">${esc(i.region)} · ${esc(i.cat)} · ${months}</div><h2>${esc(i.place)}</h2><p class="place-copy">${esc(i.detail)}</p>${i.course ? "<h3>추천 코스</h3><p>" + esc(i.course) + "</p>" : ""}${i.address ? "<p>" + esc(i.address) + "</p>" : ""}${i.tip ? "<h3>방문 전 참고</h3><p>" + esc(i.tip) + "</p>" : ""}${links}`;
+  if (i.custom) return content;
+  return (
+    content +
+    `<p class="notice">장소 자료 확인 2026.12.27 · 사진은 AI 생성 예시입니다. 이용 시간, 요금, 교통과 주차는 출발 전 안내 페이지에서 확인하세요.</p>${i.cat === "먹거리" ? '<a class="outline" href="/market/?product=' + i.id + '">산지 이야기 보기 →</a>' : ""}`
+  );
 }

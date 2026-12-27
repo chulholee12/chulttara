@@ -1,5 +1,5 @@
 import { $, catalog, share } from "./common.js";
-import { info, photoUrl } from "./model.js";
+import { info, photoUrl, actionsFor } from "./model.js";
 const guide = $("guide");
 const id = Number(
   guide.dataset.id || new URLSearchParams(location.search).get("id"),
@@ -14,8 +14,8 @@ try {
     const img = document.querySelector(".photo");
     img.src = photoUrl(item);
     img.hidden = false;
-    $("share").hidden = false;
   }
+  $("share").hidden = !actionsFor(item).share;
   guide.innerHTML = info(item);
 } catch {
   if (!guide.dataset.id)

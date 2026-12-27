@@ -63,7 +63,7 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
     const headers = { origin: "http://localhost" };
     if (user) headers["test-user"] = user;
     let body;
-    if (["saved", "edit", "remove-story"].includes(route)) {
+    if (["saved", "edit", "remove-story", "place-actions"].includes(route)) {
       body = JSON.stringify(fields);
       headers["content-type"] = "application/json";
     } else if (fields) {
@@ -136,6 +136,73 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
       const rows = await (await call("places")).json();
       assert.equal(rows.length, 4);
       assert.equal(rows[0].months.length, 12);
+    },
+  );
+  await t.test(
+    "관리자만 항목별 버튼과 HTTPS 링크를 설정하고 설명 수정과 함께 유지한다",
+    async () => {
+      const { info, pageActions } = await import("./public/js/model.js");
+      const actions = {
+        map: true,
+        food: true,
+        tourism: true,
+        detail: true,
+        share: true,
+        tourismUrl: "https://korean.visitkorea.or.kr/",
+        mapUrl: "https://map.naver.com/test",
+      };
+      const input = {
+        place: "제주",
+        cat: "여행",
+        region: "제주",
+        detail: "해변",
+        actions: JSON.stringify(actions),
+      };
+      await call("places", "admin", { ...input, actions: "{}" }, 400);
+      const { id } = await (await call("places", "admin", input, 201)).json();
+      const item = (await (await call("places")).json()).find(
+        (i) => i.id === id,
+      );
+      assert.match(
+        info(item),
+        /map.naver.com\/test.*한국관광공사 안내.*주변 맛집/,
+      );
+      assert.match(pageActions(item), /상세 페이지.*공유하기/);
+      for (const [user, status] of [
+        [null, 401],
+        ["member", 403],
+      ])
+        await call("place-actions", user, { id, actions }, status);
+      for (const bad of [
+        { tourismUrl: "https://visitkorea.or.kr.example.org/" },
+        { tourismUrl: "" },
+        { mapUrl: "javascript:alert(1)" },
+        { share: "true" },
+      ])
+        await call(
+          "place-actions",
+          "admin",
+          { id, actions: { ...actions, ...bad } },
+          400,
+        );
+      const hidden = {
+        map: false,
+        food: false,
+        tourism: false,
+        detail: false,
+        share: false,
+      };
+      for (const target of [1, id]) {
+        await call("place-actions", "admin", { id: target, actions: hidden });
+        await call("edit", "admin", { id: target, detail: "수정" });
+        const edits = (await (await call("edits")).json())[target];
+        assert.equal(edits.detail, "수정");
+        assert.doesNotMatch(
+          info({ ...item, ...edits }),
+          /지도 및 길찾기|한국관광공사 안내|주변 맛집/,
+        );
+        assert.equal(pageActions({ ...item, ...edits }), "");
+      }
     },
   );
   const season = "봄";
