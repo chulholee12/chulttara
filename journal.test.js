@@ -338,3 +338,18 @@ test("일반 회원과 관리자 로그인 후 메인 페이지로 이동", asyn
   await signIn("admin@example.com", "test password");
   assert.deepEqual(destinations, ["/", "/"]);
 });
+
+test("연속된 여행 사진은 한 줄로 묶고 줄바꿈과 사진별 너비를 유지한다", async () => {
+  const { storyBody } = await import("./public/js/story.js");
+  const html = storyBody({
+    id: "trip",
+    images: 3,
+    content: "앞\uFFFC\uFFFC\n\uFFFC뒤",
+    widths: [40, 60, 75],
+  });
+  assert.equal(html.match(/class="photo-strip"/g).length, 2);
+  assert.match(
+    html,
+    /앞.*width-40.*position=0.*width-60.*position=1.*<p>\n<\/p>.*width-75.*position=2.*뒤/,
+  );
+});

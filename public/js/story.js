@@ -1,21 +1,32 @@
 import { esc } from "./model.js";
+// Consecutive photo markers form one strip. Text or a newline starts a new one.
+function storyParts(row) {
+  const parts = [];
+  if (row.photo) parts.push(["cover"]);
+  const text = row.images ? row.content.split("\uFFFC") : [row.content];
+  text.forEach((part, i) => {
+    if (i) {
+      if (!Array.isArray(parts.at(-1))) parts.push([]);
+      parts.at(-1).push(i - 1);
+    }
+    if (part) parts.push(part);
+  });
+  return parts;
+}
+
 export function storyBody(row) {
   const url = "/api/image?id=" + encodeURIComponent(row.id);
-  const image = (suffix, index) => {
-    const width = Number(row.widths?.[index]) || 100;
-    return `<img class="story-image width-${width}" loading="lazy" alt="여행 사진" src="${url}${suffix}">`;
-  };
-  const parts = row.images ? row.content.split("\uFFFC") : [row.content];
-  return (
-    (row.photo ? image("", 0) : "") +
-    parts
-      .map(
-        (part, i) =>
-          (i ? image("&amp;position=" + (i - 1), i - 1) : "") +
-          (part ? "<p>" + esc(part) + "</p>" : ""),
-      )
-      .join("")
-  );
+  return storyParts(row)
+    .map((part) => {
+      if (typeof part === "string") return "<p>" + esc(part) + "</p>";
+      const images = part.map((i) => {
+        const width = Number(row.widths?.[i]) || 100;
+        const suffix = i === "cover" ? "" : "&amp;position=" + i;
+        return `<span class="story-image width-${width}"><img loading="lazy" alt="여행 사진" src="${url}${suffix}"></span>`;
+      });
+      return '<span class="photo-strip">' + images.join("") + "</span>";
+    })
+    .join("");
 }
 
 export async function compress(file) {
@@ -76,7 +87,7 @@ export function writer(root, compress, refresh, row, cancel) {
     <label>여행 지역<input name="region" placeholder="예) 강원 강릉시" required maxlength="40"></label>
     <label>제목<input name="title" required maxlength="80"></label>
     <div>여행 이야기 · 최대 3,000자</div>
-    <p>본문에 사진을 붙여넣거나 사진 추가를 눌러 여러 장을 선택하세요. 커서 위치에 들어갑니다.</p>
+    <p>여러 장을 함께 넣으면 나란히 배치됩니다. 사진 오른쪽 아래 모서리를 끌어 크기를 조절하세요.</p>
     <div class="story-body" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="여행 이야기" data-placeholder="여행 이야기를 입력하세요."></div>
     <input type="file" multiple accept="image/jpeg,image/png,image/webp" style="display:none">
     <button type="button" class="outline">사진 추가</button> <span class="photo-count"></span> · 장당 20MB 이하
@@ -90,7 +101,7 @@ export function writer(root, compress, refresh, row, cancel) {
     add = form.querySelector("button"),
     status = form.querySelector("output"),
     photos = new WeakMap();
-  let caret;
+  let caret, beside;
   const pictures = () => [...body.querySelectorAll(".story-photo")];
   function count() {
     const total = pictures().length;
@@ -101,7 +112,10 @@ export function writer(root, compress, refresh, row, cancel) {
     const selection = window.getSelection();
     if (!selection.rangeCount) return;
     const range = selection.getRangeAt(0);
-    if (body.contains(range.commonAncestorContainer))
+    if (
+      body.contains(range.commonAncestorContainer) &&
+      !range.startContainer.parentElement?.closest(".photo-group")
+    )
       caret = range.cloneRange();
   }
   function focusAt(range) {
@@ -128,10 +142,33 @@ export function writer(root, compress, refresh, row, cancel) {
     caret = null;
     count();
   }
+  function groupOf(figures) {
+    const group = document.createElement("span");
+    group.className = "photo-group";
+    group.contentEditable = "false";
+    const strip = document.createElement("span");
+    strip.className = "photo-strip";
+    strip.append(...figures);
+    group.append(strip);
+    selectPhoto(figures[0]);
+    return group;
+  }
+  function selectPhoto(figure) {
+    const strip = figure.parentElement;
+    const group = strip.parentElement;
+    strip.querySelector(".selected")?.classList.remove("selected");
+    figure.classList.add("selected");
+    group.querySelector(".photo-controls")?.remove();
+    const { controls, split } = photos.get(figure);
+    split.hidden = !figure.previousElementSibling;
+    group.append(controls);
+  }
+  function fit(strip) {
+    const width = Math.floor(20 / strip.childElementCount) * 5;
+    for (const item of strip.children) photos.get(item).resize(width);
+  }
   function picture(blob, width = 100) {
     const figure = document.createElement("span");
-    figure.className = "story-photo";
-    figure.contentEditable = "false";
     figure.draggable = false;
     const img = new Image();
     if (typeof blob !== "string") {
@@ -154,32 +191,96 @@ export function writer(root, compress, refresh, row, cancel) {
     slider.value = width;
     slider.setAttribute("aria-label", "사진 너비");
     const value = document.createElement("span");
-    function resize() {
-      img.className = "story-image width-" + slider.value;
+    function resize(size) {
+      slider.value = size;
+      figure.className =
+        "story-photo story-image width-" +
+        slider.value +
+        (figure.classList.contains("selected") ? " selected" : "");
       value.textContent = slider.value + "%";
       slider.setAttribute("aria-valuetext", "본문 너비의 " + value.textContent);
     }
-    slider.oninput = resize;
-    resize();
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.className = "outline";
-    remove.textContent = "사진 삭제";
+    slider.oninput = () => resize(slider.value);
+    resize(width);
+    function button(label, action) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "outline";
+      btn.textContent = label;
+      btn.onclick = action;
+      return btn;
+    }
+    const handle = button("↘", () => selectPhoto(figure));
+    handle.className = "resize-handle";
+    handle.setAttribute("aria-label", "사진 크기 조절");
+    handle.onpointerdown = (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      selectPhoto(figure);
+      const start = event.clientX;
+      const initial = Number(slider.value);
+      const full = figure.parentElement.getBoundingClientRect().width;
+      handle.setPointerCapture(event.pointerId);
+      handle.onpointermove = (move) => {
+        if (move.pointerId !== event.pointerId) return;
+        const delta = ((move.clientX - start) / full) * 100;
+        resize(Math.round((initial + delta) / 5) * 5);
+      };
+      handle.onlostpointercapture = () => {
+        handle.onpointermove = null;
+      };
+    };
     img.draggable = false;
-    remove.onclick = () => {
+    figure.onclick = () => selectPhoto(figure);
+    const remove = button("사진 삭제", () => {
+      const strip = figure.parentElement;
+      const group = strip.parentElement;
       const range = document.createRange();
-      range.setStartBefore(figure);
+      range.setStartBefore(group);
       range.collapse(true);
       figure.remove();
+      if (strip.childElementCount) selectPhoto(strip.firstElementChild);
+      else group.remove();
       count();
       focusAt(range);
-    };
-    controls.append("크기", slider, value, remove);
-    figure.append(img, controls);
-    photos.set(figure, blob);
+    });
+    const append = button("옆에 추가", () => {
+      beside = figure;
+      picker.click();
+    });
+    const split = button("줄 나누기", () => {
+      const strip = figure.parentElement;
+      const group = strip.parentElement;
+      const rest = [...strip.children].slice(
+        [...strip.children].indexOf(figure),
+      );
+      group.after("\n", groupOf(rest));
+      selectPhoto(strip.firstElementChild);
+    });
+    controls.append("크기", slider, value, append, split, remove);
+    figure.append(img, handle);
+    photos.set(figure, { blob, slider, resize, controls, split });
     return figure;
   }
-  async function insert(files) {
+  function precedingGroup(range) {
+    let node = range.startContainer;
+    if (node === body) node = body.childNodes[range.startOffset - 1];
+    else {
+      if (
+        node.nodeType !== Node.TEXT_NODE ||
+        node.data.slice(0, range.startOffset).replaceAll("\u200B", "")
+      )
+        return;
+      node = node.previousSibling;
+    }
+    while (
+      node?.nodeType === Node.TEXT_NODE &&
+      !node.data.replaceAll("\u200B", "")
+    )
+      node = node.previousSibling;
+    return node?.classList?.contains("photo-group") ? node : null;
+  }
+  async function insert(files, target) {
     if (!files.length || fieldset.disabled) return;
     if (files.length + pictures().length > 5) {
       status.textContent = "사진은 최대 5장까지 추가할 수 있습니다.";
@@ -190,17 +291,29 @@ export function writer(root, compress, refresh, row, cancel) {
       range.selectNodeContents(body);
     }
     range.collapse(false);
+    const adjacent = target?.closest(".photo-group") || precedingGroup(range);
     fieldset.disabled = true;
     body.inert = true;
     status.textContent = "사진 준비 중…";
     try {
       const blobs = [];
       for (const file of files) blobs.push(await compress(file));
-      const fragment = document.createDocumentFragment();
-      // Leave a typing position between consecutive photos and after the last one.
-      for (const blob of blobs) fragment.append(picture(blob), "\u200B");
-      const anchor = fragment.lastChild;
-      range.insertNode(fragment);
+      const figures = blobs.map((blob) => picture(blob));
+      const anchor = document.createTextNode("\u200B");
+      if (adjacent && body.contains(adjacent)) {
+        const strip = adjacent.firstElementChild;
+        if (target) target.after(...figures);
+        else strip.append(...figures);
+        fit(strip);
+        selectPhoto(figures[0]);
+        adjacent.after(anchor);
+      } else {
+        const group = groupOf(figures);
+        fit(group.firstElementChild);
+        const fragment = document.createDocumentFragment();
+        fragment.append(group, anchor);
+        range.insertNode(fragment);
+      }
       range.setStart(anchor, 1);
       range.collapse(true);
       count();
@@ -220,12 +333,14 @@ export function writer(root, compress, refresh, row, cancel) {
     root.querySelector("summary").textContent = "여행기 수정";
     form.elements.region.value = row.region;
     form.elements.title.value = row.title;
-    const parts = row.images ? row.content.split("\uFFFC") : [row.content];
-    if (row.photo) body.append(picture("cover"));
-    parts.forEach((part, i) => {
-      if (i) body.append(picture(String(i - 1), row.widths?.[i - 1]));
-      body.append(part || "\u200B");
-    });
+    for (const part of storyParts(row)) {
+      if (typeof part === "string") body.append(part);
+      else
+        body.append(
+          groupOf(part.map((i) => picture(String(i), row.widths?.[i]))),
+          "\u200B",
+        );
+    }
     count();
     form.querySelector(".primary").textContent = "수정 저장";
     const close = document.createElement("button");
@@ -240,19 +355,27 @@ export function writer(root, compress, refresh, row, cancel) {
     form.elements.title.focus();
   }
   add.onpointerdown = remember;
-  add.onclick = () => picker.click();
+  add.onclick = () => {
+    beside = null;
+    picker.click();
+  };
   picker.onchange = () => {
     const files = [...picker.files];
     picker.value = "";
-    insert(files);
+    insert(files, beside);
+    beside = null;
   };
   form.onsubmit = async (event) => {
     event.preventDefault();
     if (fieldset.disabled) return;
     const copy = body.cloneNode(true);
     copy
-      .querySelectorAll(".story-photo")
-      .forEach((item) => item.replaceWith("\uFFFC"));
+      .querySelectorAll(".photo-group")
+      .forEach((item) =>
+        item.replaceWith(
+          "\uFFFC".repeat(item.querySelectorAll(".story-photo").length),
+        ),
+      );
     const content = copy.textContent.replaceAll("\u200B", "");
     const text = content.replaceAll("\uFFFC", "");
     if (
@@ -272,8 +395,8 @@ export function writer(root, compress, refresh, row, cancel) {
     data.set("content", content);
     if (row) data.set("id", row.id);
     for (const figure of pictures()) {
-      data.append("width", figure.querySelector("input").value);
-      const item = photos.get(figure);
+      const { blob: item, slider } = photos.get(figure);
+      data.append("width", slider.value);
       if (typeof item === "string") data.append("photo", item);
       else data.append("photo", item, "photo.jpg");
     }
