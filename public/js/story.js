@@ -1,15 +1,17 @@
 import { esc } from "./model.js";
 export function storyBody(row) {
   const url = "/api/image?id=" + encodeURIComponent(row.id);
-  const image = (suffix) =>
-    '<img loading="lazy" alt="여행 사진" src="' + url + suffix + '">';
+  const image = (suffix, index) => {
+    const width = Number(row.widths?.[index]) || 100;
+    return `<img class="story-image width-${width}" loading="lazy" alt="여행 사진" src="${url}${suffix}">`;
+  };
   const parts = row.images ? row.content.split("\uFFFC") : [row.content];
   return (
-    (row.photo ? image("") : "") +
+    (row.photo ? image("", 0) : "") +
     parts
       .map(
         (part, i) =>
-          (i ? image("&amp;position=" + (i - 1)) : "") +
+          (i ? image("&amp;position=" + (i - 1), i - 1) : "") +
           (part ? "<p>" + esc(part) + "</p>" : ""),
       )
       .join("")
@@ -126,7 +128,7 @@ export function writer(root, compress, refresh, row, cancel) {
     caret = null;
     count();
   }
-  function picture(blob) {
+  function picture(blob, width = 100) {
     const figure = document.createElement("span");
     figure.className = "story-photo";
     figure.contentEditable = "false";
@@ -142,6 +144,23 @@ export function writer(root, compress, refresh, row, cancel) {
           (blob === "cover" ? "" : "&position=" + blob)
         : URL.createObjectURL(blob);
     img.alt = "첨부할 여행 사진";
+    const controls = document.createElement("span");
+    controls.className = "photo-controls";
+    const slider = document.createElement("input");
+    slider.type = "range";
+    slider.min = "20";
+    slider.max = "100";
+    slider.step = "5";
+    slider.value = width;
+    slider.setAttribute("aria-label", "사진 너비");
+    const value = document.createElement("span");
+    function resize() {
+      img.className = "story-image width-" + slider.value;
+      value.textContent = slider.value + "%";
+      slider.setAttribute("aria-valuetext", "본문 너비의 " + value.textContent);
+    }
+    slider.oninput = resize;
+    resize();
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "outline";
@@ -155,7 +174,8 @@ export function writer(root, compress, refresh, row, cancel) {
       count();
       focusAt(range);
     };
-    figure.append(img, remove);
+    controls.append("크기", slider, value, remove);
+    figure.append(img, controls);
     photos.set(figure, blob);
     return figure;
   }
@@ -203,7 +223,7 @@ export function writer(root, compress, refresh, row, cancel) {
     const parts = row.images ? row.content.split("\uFFFC") : [row.content];
     if (row.photo) body.append(picture("cover"));
     parts.forEach((part, i) => {
-      if (i) body.append(picture(String(i - 1)));
+      if (i) body.append(picture(String(i - 1), row.widths?.[i - 1]));
       body.append(part || "\u200B");
     });
     count();
@@ -252,6 +272,7 @@ export function writer(root, compress, refresh, row, cancel) {
     data.set("content", content);
     if (row) data.set("id", row.id);
     for (const figure of pictures()) {
+      data.append("width", figure.querySelector("input").value);
       const item = photos.get(figure);
       if (typeof item === "string") data.append("photo", item);
       else data.append("photo", item, "photo.jpg");

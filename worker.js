@@ -11,6 +11,9 @@ export class Store extends DurableObject {
     );
     this.storage = ctx.storage;
     this.sql.exec(
+      "CREATE TABLE IF NOT EXISTS story_layout (story TEXT PRIMARY KEY REFERENCES journal(id) ON DELETE CASCADE, widths TEXT NOT NULL)",
+    );
+    this.sql.exec(
       "CREATE TABLE IF NOT EXISTS story_images (story TEXT REFERENCES journal(id) ON DELETE CASCADE, position INTEGER, photo BLOB NOT NULL, PRIMARY KEY(story,position))",
     );
     this.sql.exec(
@@ -166,23 +169,25 @@ export class Store extends DurableObject {
   stories(user, admin, before) {
     return this.sql
       .exec(
-        "SELECT id, region,title,content, (SELECT COUNT(*) FROM story_images WHERE story=journal.id) AS images, photo IS NOT NULL AS photo, owner=? AS editable, (owner=? OR ?) AS removable FROM journal WHERE owner IS NOT NULL AND id < ? ORDER BY id DESC LIMIT 12",
+        "SELECT widths,id, region,title,content, (SELECT COUNT(*) FROM story_images WHERE story=journal.id) AS images, photo IS NOT NULL AS photo, owner=? AS editable, (owner=? OR ?) AS removable FROM journal LEFT JOIN story_layout ON story_layout.story=journal.id WHERE owner IS NOT NULL AND id < ? ORDER BY id DESC LIMIT 12",
         user,
         user,
         Number(admin),
         before,
       )
-      .toArray();
+      .toArray()
+      .map((row) => ({ ...row, widths: JSON.parse(row.widths ?? "[]") }));
   }
   myStories(user) {
     return this.sql
       .exec(
-        "SELECT id,region,title,content, (SELECT COUNT(*) FROM story_images WHERE story=journal.id) AS images,photo IS NOT NULL AS photo FROM journal WHERE owner=? ORDER BY id DESC LIMIT 30",
+        "SELECT widths,id,region,title,content, (SELECT COUNT(*) FROM story_images WHERE story=journal.id) AS images,photo IS NOT NULL AS photo FROM journal LEFT JOIN story_layout ON story_layout.story=journal.id WHERE owner=? ORDER BY id DESC LIMIT 30",
         user,
       )
-      .toArray();
+      .toArray()
+      .map((row) => ({ ...row, widths: JSON.parse(row.widths ?? "[]") }));
   }
-  saveStory(id, user, region, title, content, photos, editing = false) {
+  saveStory(id, user, region, title, content, photos, editing, widths) {
     return this.storage.transactionSync(() => {
       if (editing) {
         if (
@@ -207,6 +212,11 @@ export class Store extends DurableObject {
         );
         this.sql.exec("DELETE FROM story_images WHERE story=?", id);
       } else this.saveEntry(id, user, region, title, content, null);
+      this.sql.exec(
+        "INSERT OR REPLACE INTO story_layout(story,widths) VALUES(?,?)",
+        id,
+        JSON.stringify(widths),
+      );
       photos.forEach((photo, index) => {
         this.sql.exec(
           "INSERT INTO story_images VALUES(?,?,?)",
@@ -458,6 +468,15 @@ export default {
           ? field("id")
           : Date.now() + "-" + crypto.randomUUID();
         if (inline) {
+          const widths = form.getAll("width").map(Number);
+          if (
+            widths.length &&
+            (widths.length !== photos.length ||
+              widths.some(
+                (w) => !Number.isInteger(w) || w < 20 || w > 100 || w % 5 !== 0,
+              ))
+          )
+            return json({}, 400);
           const status = await db.saveStory(
             storyId,
             user,
@@ -466,6 +485,7 @@ export default {
             content,
             photos,
             editing,
+            widths,
           );
           if (status !== 200) return json({}, status);
           if (editing)
@@ -473,6 +493,7 @@ export default {
               region,
               title,
               content,
+              widths,
               images: photos.length,
               photo: 0,
             });
