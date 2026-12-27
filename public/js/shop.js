@@ -40,7 +40,7 @@ export async function shop(items, account) {
       .filter((i) => i.cat === "산지")
       .map(
         (i) =>
-          `<article class="producer-story" id="place-${i.id}">${i.photo ? `<img src="${photoUrl(i)}" alt="">` : ""}<small>${esc(i.region)}</small><h3>${esc(i.title)}</h3><p class="place-copy">${esc(actionsFor(i).detail ? i.desc : i.detail)}</p>${placeLinks(i)}${pageActions(i)}</article>`,
+          `<article class="producer-story" id="place-${i.id}">${i.photo || !i.custom ? `<img src="${photoUrl(i)}" alt="">` : ""}<small>${esc(i.region)}</small><h3>${esc(i.title)}</h3><p class="place-copy">${esc(actionsFor(i).detail ? i.desc : i.detail)}</p>${placeLinks(i)}${pageActions(i)}${account.admin ? `<button type="button" class="outline edit-place" data-edit-place="${i.id}">항목 수정</button>` : ""}</article>`,
       )
       .join("");
   const products = account.live ? account.products : demo;

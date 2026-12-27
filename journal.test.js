@@ -205,6 +205,78 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
       }
     },
   );
+  await t.test(
+    "관리자 항목 수정은 기존 주소, 사진, 저장 목록, 버튼 설정을 유지한다",
+    async () => {
+      const { path, select, photoUrl } = await import("./public/js/model.js");
+      const original = JSON.parse(
+        readFileSync("public/data/items.json", "utf8"),
+      )[0];
+      const base = {
+        place: "제주도",
+        region: "제주",
+        cat: "여행",
+        detail: "여행 소개",
+      };
+      const added = await (
+        await call("places", "admin", { ...base, photo }, 201)
+      ).json();
+      const listing = async () => (await call("places")).json();
+      const entries = await listing();
+      const custom = entries.find((i) => i.id === added.id);
+      await call("places", "admin", { ...base, id: "" }, 400);
+      await call("places", "admin", { ...base, id: 9999999 }, 404);
+      await call("saved", "member", [original.id, custom.id]);
+      for (const item of [original, custom]) {
+        const id = item.id;
+        const edit = {
+          ...base,
+          id,
+          cat: "휴식",
+          title: "산책",
+          desc: "요약",
+          month: ["4"],
+          course: "숲길",
+          tip: "참고",
+        };
+        for (const actor of [null, "member"])
+          await call("places", actor, edit, 403);
+        const settings = {
+          map: true,
+          food: false,
+          tourism: false,
+          share: false,
+          detail: true,
+        };
+        await call("place-actions", "admin", { id, actions: settings });
+        await call("places", "admin", item.custom ? edit : { ...edit, photo });
+        await call("places", "admin", { ...edit, title: "새 제목" });
+        const updated = {
+          ...item,
+          ...(await (await call("edits")).json())[id],
+        };
+        assert.equal(updated.title, "새 제목");
+        assert.equal(updated.desc, "요약");
+        assert.equal(updated.actions.share, false);
+        assert.equal(path(updated), path(item));
+        assert.equal(photoUrl(updated), "/api/place-photo?id=" + id);
+        assert.deepEqual(
+          await (await call("place-photo?id=" + id)).arrayBuffer(),
+          await photo.arrayBuffer(),
+        );
+        for (const season of ["봄", "겨울"])
+          assert.equal(
+            select([updated], { query: "제주", category: "휴식", season })
+              .length,
+            season === "봄" ? 1 : 0,
+          );
+      }
+      const after = await listing();
+      assert.equal(after.length, entries.length);
+      assert.equal(after.find((i) => i.id === custom.id).cat, "휴식");
+      assert.deepEqual(kv.get("saved:member"), [original.id, custom.id]);
+    },
+  );
   const season = "봄";
   await call("cover", "member", { season, photo }, 403);
   await call("cover", "admin", { season, photo });

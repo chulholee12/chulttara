@@ -19,7 +19,11 @@ export async function catalog() {
     api("edits").catch(() => ({})),
     api("places").catch(() => []),
   ]);
-  return [...places, ...items].map((i) => ({ ...i, ...edits[i.id] }));
+  return [...places, ...items].map((i) => ({
+    ...i,
+    ...edits[i.id],
+    originalCategory: i.cat,
+  }));
 }
 export async function share(button, url) {
   try {

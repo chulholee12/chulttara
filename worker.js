@@ -40,6 +40,9 @@ export class Store extends DurableObject {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.sql.exec(
+      "CREATE TABLE IF NOT EXISTS place_updates (id INTEGER PRIMARY KEY, data TEXT NOT NULL, photo BLOB)",
+    );
+    this.sql.exec(
       "CREATE TABLE IF NOT EXISTS place_actions (id INTEGER PRIMARY KEY, settings TEXT NOT NULL)",
     );
     this.sql.exec(
@@ -78,11 +81,12 @@ export class Store extends DurableObject {
   places() {
     return this.sql
       .exec(
-        "SELECT id + 1000000 AS id, data, photo IS NOT NULL AS photo FROM catalog_entries ORDER BY id DESC",
+        "SELECT c.id + 1000000 AS id, c.data, u.data AS changes, (c.photo IS NOT NULL OR u.photo IS NOT NULL) AS photo FROM catalog_entries c LEFT JOIN place_updates u ON u.id=c.id+1000000 ORDER BY c.id DESC",
       )
       .toArray()
-      .map(({ id, data, photo }) => ({
+      .map(({ id, data, changes, photo }) => ({
         ...JSON.parse(data),
+        ...JSON.parse(changes || "{}"),
         id,
         photo: !!photo,
         custom: true,
@@ -95,9 +99,14 @@ export class Store extends DurableObject {
       .map((row) => row.id);
   }
   placePhoto(id) {
-    return this.sql
-      .exec("SELECT photo FROM catalog_entries WHERE id=?", id - 1000000)
-      .toArray()[0]?.photo;
+    return (
+      this.sql
+        .exec("SELECT photo FROM place_updates WHERE id=?", id)
+        .toArray()[0]?.photo ??
+      this.sql
+        .exec("SELECT photo FROM catalog_entries WHERE id=?", id - 1000000)
+        .toArray()[0]?.photo
+    );
   }
   issueLink(token, email, purpose) {
     const now = Date.now();
@@ -358,16 +367,33 @@ export class Store extends DurableObject {
   }
   async catalogEdits() {
     const edits = { ...(await this.get("edits")) };
+    for (const { id, data, uploaded } of this.sql
+      .exec("SELECT id,data,photo IS NOT NULL AS uploaded FROM place_updates")
+      .toArray()) {
+      edits[id] = JSON.parse(data);
+      if (uploaded) edits[id].photo = true;
+    }
     for (const { id, settings } of this.sql
       .exec("SELECT id, settings FROM place_actions")
       .toArray())
       edits[id] = { ...edits[id], actions: JSON.parse(settings) };
     return edits;
   }
-  async edit(id, value) {
-    const edits = (await this.get("edits")) || {};
-    edits[id] = value;
-    await this.put("edits", edits);
+  edit(id, value, photo = null) {
+    return this.storage.transactionSync(() => {
+      const previous = this.sql
+        .exec("SELECT data FROM place_updates WHERE id=?", id)
+        .toArray()[0];
+      const { actions, ...fields } = value;
+      const data = { ...JSON.parse(previous?.data || "{}"), ...fields };
+      this.sql.exec(
+        "INSERT INTO place_updates (id,data,photo) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, photo=COALESCE(excluded.photo,place_updates.photo)",
+        id,
+        JSON.stringify(data),
+        photo,
+      );
+      if (actions) this.saveActions(id, actions);
+    });
   }
   async orders(user) {
     const rows = await this.ctx.storage.list({
@@ -550,13 +576,26 @@ export default {
         }
         if (!data.place || !data.region || !data.detail) return json({}, 400);
         data.title ||= data.place;
-        data.desc = data.detail.slice(0, 100);
+        data.desc = field("desc") || data.detail.slice(0, 100);
+        if (data.desc.length > 100) return json({}, 400);
         const months = [...new Set(form.getAll("month").map(Number))];
         if (months.some((m) => !Number.isInteger(m) || m < 1 || m > 12))
           return json({}, 400);
         data.months = months.length
           ? months.sort((a, b) => a - b)
           : Array.from({ length: 12 }, (_, i) => i + 1);
+        if (form.has("id")) {
+          const placeId = Number(field("id"));
+          if (!Number.isSafeInteger(placeId) || placeId < 1)
+            return json({}, 400);
+          if (
+            !items.some((item) => item.id === placeId) &&
+            !(await db.placeIds()).includes(placeId)
+          )
+            return json({}, 404);
+          await db.edit(placeId, { ...data, modified: true }, photo);
+          return json({ id: placeId });
+        }
         return json({ id: await db.addPlace(data, photo) }, 201);
       }
       if (route === "cover") {

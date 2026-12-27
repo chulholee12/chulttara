@@ -175,7 +175,7 @@ function discover() {
       result
         .map(
           (i) =>
-            `<article class="card" id="place-${i.id}"><button class="card-open" data-id="${i.id}"><img class="photo" loading="lazy" src="${photoUrl(i)}" alt=""><div class="card-info"><div class="meta">${esc(i.region)} · ${i.cat}</div><h3>${esc(i.title)}</h3><p>${esc(i.desc)}</p></div></button><button class="save ${saved.has(i.id) ? "on" : ""}" data-save="${i.id}" aria-label="${esc(i.place)} ${saved.has(i.id) ? "저장 취소" : "저장"}" aria-pressed="${saved.has(i.id)}">${heart}</button></article>`,
+            `<article class="card" id="place-${i.id}"><button class="card-open" data-id="${i.id}"><img class="photo" loading="lazy" src="${photoUrl(i)}" alt=""><div class="card-info"><div class="meta">${esc(i.region)} · ${i.cat}</div><h3>${esc(i.title)}</h3><p>${esc(i.desc)}</p></div></button><button class="save ${saved.has(i.id) ? "on" : ""}" data-save="${i.id}" aria-label="${esc(i.place)} ${saved.has(i.id) ? "저장 취소" : "저장"}" aria-pressed="${saved.has(i.id)}">${heart}</button>${account.admin ? `<button type="button" class="outline edit-place" data-edit-place="${i.id}">항목 수정</button>` : ""}</article>`,
         )
         .join("") ||
       '<div class="empty">' +
@@ -257,7 +257,7 @@ function discover() {
   let pending = Promise.resolve();
   $("cards").onclick = (e) => {
     const b = e.target.closest("button");
-    if (!b) return;
+    if (!b || b.dataset.editPlace) return;
     if (b.dataset.save) {
       const id = Number(b.dataset.save),
         saved = state.saved;
@@ -295,7 +295,7 @@ function discover() {
   $("atlas").onclick = (e) => {
     const i = items.find((i) => i.id === Number(e.target.dataset.area));
     if (!i) return;
-    if (!i.center) {
+    if (!i.center || i.modified) {
       $("area").innerHTML =
         `<a href="${esc(mapLink(i))}" target="_blank" rel="noopener">${esc(i.place)} 지도 및 길찾기 ↗</a>`;
       return;

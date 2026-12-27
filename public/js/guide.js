@@ -8,7 +8,7 @@ $("share").onclick = (e) => share(e.target, location.href);
 try {
   const item = (await catalog()).find((i) => i.id === id);
   if (!item) throw Error();
-  if (!guide.dataset.id) {
+  if (!guide.dataset.id || item.modified) {
     document.title = item.title + " | 철따라";
     document.querySelector("h1").textContent = item.title;
     const img = document.querySelector(".photo");

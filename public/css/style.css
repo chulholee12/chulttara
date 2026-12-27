@@ -1084,3 +1084,9 @@ iframe {
 .action-options input:disabled {opacity:.55}
 .place-admin fieldset {min-inline-size:0}
 .place-admin select {max-width:100%}
+
+.place-admin fieldset[hidden] {display:none}
+.item-picker {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:16px;margin-top:16px}
+.place-preview {display:block;width:160px;max-width:100%;max-height:120px;object-fit:contain;margin:8px 0;border-radius:8px}
+.edit-place {margin:8px 14px 14px;font-size:14px;color:var(--green)}
+@media(max-width:680px){.item-picker{grid-template-columns:minmax(0,1fr)}}

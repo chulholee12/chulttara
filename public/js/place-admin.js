@@ -1,7 +1,7 @@
 import { compress } from "./story.js";
 
 import { api } from "./common.js";
-import { actionsFor, esc } from "./model.js";
+import { actionsFor, esc, photoUrl } from "./model.js";
 
 const buttons = [
   ["map", "지도 및 길찾기", "비우면 네이버 지도에서 자동 검색"],
@@ -138,44 +138,122 @@ const categories = {
 };
 
 export function mount(category, items) {
+  const add = placePanel(category, false);
+  const edit = placePanel(category, true);
+  document.querySelector("main").prepend(edit, add);
+  settings(add, items, category);
+  const group = edit.querySelector("[data-group]");
+  const select = edit.querySelector("[data-item]");
+  const fields = edit.querySelector("fieldset");
+  const form = edit.querySelector("form");
+  const preview = edit.querySelector("img");
+  function choose(item) {
+    fields.hidden = !item;
+    fields.disabled = !item;
+    if (!item) return;
+    form.reset();
+    form.querySelector("output").textContent = "";
+    for (const key of [
+      "id",
+      "cat",
+      "region",
+      "place",
+      "title",
+      "detail",
+      "desc",
+      "address",
+      "course",
+      "tip",
+    ])
+      form.elements.namedItem(key).value = item[key] ?? "";
+    for (const box of form.querySelectorAll("[name=month]"))
+      box.checked = item.months.includes(Number(box.value));
+    preview.src = photoUrl(item);
+  }
+  function filter() {
+    const matches = items.filter((item) => item.cat === group.value);
+    select.replaceChildren(
+      new Option(
+        matches.length ? "수정할 항목을 선택하세요" : "등록된 항목이 없습니다",
+        "",
+      ),
+    );
+    select.disabled = !matches.length;
+    for (const item of matches)
+      select.add(
+        new Option(
+          item.region + " · " + item.place + " — " + item.title,
+          item.id,
+        ),
+      );
+    choose(null);
+  }
+  group.value = category;
+  group.onchange = filter;
+  select.onchange = () =>
+    choose(items.find((item) => item.id === Number(select.value)));
+  filter();
+  edit.querySelector("[data-cancel]").onclick = () => {
+    filter();
+    edit.open = false;
+  };
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-edit-place]");
+    if (!button || (fields.disabled && !fields.hidden)) return;
+    const item = items.find((i) => i.id === Number(button.dataset.editPlace));
+    if (!item) return;
+    group.value = item.cat;
+    filter();
+    select.value = String(item.id);
+    choose(item);
+    edit.open = true;
+    edit.scrollIntoView();
+  });
+  for (const panel of [add, edit]) {
+    if (location.hash === "#" + panel.id) {
+      panel.open = true;
+      panel.scrollIntoView();
+    }
+  }
+}
+
+function placePanel(category, editing) {
   const panel = document.createElement("details");
   panel.className = "place-admin";
-  panel.id = "add-place";
-  panel.innerHTML = `<summary>＋ 카테고리 항목 추가</summary>
+  panel.id = editing ? "edit-place" : "add-place";
+  const options = Object.entries(categories)
+    .map(([key, [label]]) => `<option value="${key}">${label}</option>`)
+    .join("");
+  panel.innerHTML = `<summary>${editing ? "카테고리 항목 수정" : "＋ 카테고리 항목 추가"}</summary>
+  ${editing ? `<div class="item-picker"><label>현재 카테고리<select data-group>${options}</select></label><label>항목 선택<select data-item></select></label></div>` : ""}
   <form><fieldset>
-    <label>카테고리<select name="cat">${Object.entries(categories)
-      .map(([key, [label]]) => `<option value="${key}">${label}</option>`)
-      .join("")}</select></label>
+    ${editing ? '<input type="hidden" name="id">' : ""}
+    <label>${editing ? "저장할 카테고리" : "카테고리"}<select name="cat">${options}</select></label>
     <label>지역<input name="region" maxlength="40" required placeholder="예) 제주 제주시"></label>
     <label>장소 또는 품목 이름<input name="place" maxlength="80" required placeholder="예) 제주도"></label>
     <label>카드 제목 (선택)<input name="title" maxlength="100" placeholder="비워 두면 이름을 사용합니다"></label>
-    <label class="wide">소개<textarea name="detail" rows="4" maxlength="2000" required placeholder="목록에는 앞 100자까지 표시됩니다."></textarea></label>
+    <label class="wide">목록 요약 (선택)<input name="desc" maxlength="100" placeholder="비워 두면 소개의 앞 100자를 사용합니다"></label>
+    <label class="wide">소개<textarea name="detail" rows="4" maxlength="2000" required placeholder="항목을 소개해 주세요."></textarea></label>
     <div class="wide">추천 월 · 선택하지 않으면 연중 표시
       <div class="place-months">${Array.from({ length: 12 }, (_, i) => `<label><input type="checkbox" name="month" value="${i + 1}">${i + 1}월</label>`).join("")}</div>
     </div>
     <label>주소 (선택)<input name="address" maxlength="200"></label>
-    <label>대표 사진 (선택, 최대 20MB)<input type="file" accept="image/jpeg,image/png,image/webp"></label>
+    <label>대표 사진 (선택, 최대 20MB)${editing ? '<img class="place-preview" alt="현재 대표 사진">새 사진을 선택하지 않으면 기존 사진이 유지됩니다.' : ""}<input type="file" accept="image/jpeg,image/png,image/webp"></label>
     <label>추천 코스 (선택)<input name="course" maxlength="300"></label>
     <label>방문 전 참고 (선택)<input name="tip" maxlength="300"></label>
-    ${buttonFields()}
-    <div class="wide row"><button class="primary">등록하고 공개하기</button><a class="outline" href="/stories/#writer">여행기 쓰기 →</a></div>
+    ${editing ? '<p class="wide">지도와 공유 버튼 등은 기존 설정이 유지됩니다. 변경하려면 항목별 버튼 표시 설정을 이용하세요.</p>' : buttonFields()}
+    <div class="wide row">${editing ? '<button class="primary">수정 저장</button><button type="button" class="outline" data-cancel>취소</button>' : '<button class="primary">등록하고 공개하기</button><a class="outline" href="/stories/#writer">여행기 쓰기 →</a>'}</div>
     <output class="wide" role="status"></output>
   </fieldset></form>`;
-  document.querySelector("main").prepend(panel);
   const form = panel.querySelector("form");
   form.elements.cat.value = category;
-  fillButtons(form, {});
-  settings(panel, items, category);
-  if (location.hash === "#add-place") {
-    panel.open = true;
-    panel.scrollIntoView();
-  }
+  if (!editing) fillButtons(form, {});
   form.onsubmit = async (event) => {
     event.preventDefault();
     const fields = form.querySelector("fieldset");
     if (fields.disabled) return;
     const data = new FormData(form);
-    data.set("actions", JSON.stringify(readButtons(form)));
+    if (!editing) data.set("actions", JSON.stringify(readButtons(form)));
     for (const [key] of buttons) {
       data.delete("show-" + key);
       data.delete(key + "Url");
@@ -183,7 +261,9 @@ export function mount(category, items) {
     const photo = form.querySelector("[type=file]").files[0];
     const status = form.querySelector("output");
     fields.disabled = true;
-    status.textContent = "등록 중…";
+    const selectors = panel.querySelectorAll(".item-picker select");
+    selectors.forEach((el) => (el.disabled = true));
+    status.textContent = "저장 중…";
     try {
       if (photo) data.append("photo", await compress(photo), "place.jpg");
       const response = await fetch("/api/places", {
@@ -204,8 +284,10 @@ export function mount(category, items) {
         location.reload();
       } else location.assign(url);
     } catch (error) {
-      status.textContent = "등록하지 못했습니다. " + error.message;
+      selectors.forEach((el) => (el.disabled = false));
+      status.textContent = "저장하지 못했습니다. " + error.message;
       fields.disabled = false;
     }
   };
+  return panel;
 }

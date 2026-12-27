@@ -18,7 +18,7 @@ export function select(
         : month
           ? i.months.includes(month)
           : !season ||
-            (i.custom
+            (i.custom || i.modified
               ? i.months.some((m) => seasonOf(m) === season)
               : season === i.season)) &&
       (!region || i.region.startsWith(region)) &&
@@ -27,7 +27,7 @@ export function select(
         [
           i.title,
           i.cat,
-          i.season,
+          i.modified ? i.months.map(seasonOf).join(" ") : i.season,
           i.region,
           i.place,
           i.address,
@@ -58,11 +58,11 @@ export function recommend(items, saved) {
     .slice(0, 3);
 }
 export const photoUrl = (i) =>
-  i.custom
-    ? i.photo
-      ? "/api/place-photo?id=" + i.id
-      : "/images/share.jpg"
-    : "/images/" + i.id + ".webp";
+  i.photo
+    ? "/api/place-photo?id=" + i.id
+    : i.custom
+      ? "/images/share.jpg"
+      : "/images/" + i.id + ".webp";
 export const path = (i) =>
   i.custom ? "/guide/?id=" + i.id : "/guide/" + i.id + "/";
 export function actionsFor(i) {
@@ -82,7 +82,9 @@ export function actionsFor(i) {
 export const mapLink = (i) =>
   actionsFor(i).mapUrl ||
   "https://map.naver.com/p/search/" +
-    encodeURIComponent(i.address && i.custom ? i.address : i.place);
+    encodeURIComponent(
+      i.address && (i.custom || i.modified) ? i.address : i.place,
+    );
 
 export function placeLinks(i) {
   const a = actionsFor(i);
@@ -115,8 +117,9 @@ export function info(i, includeLinks = true) {
     i.months.length === 12 ? "연중" : "추천 " + i.months.join("·") + "월";
   const content = `<div class="meta">${esc(i.region)} · ${esc(i.cat)} · ${months}</div><h2>${esc(i.place)}</h2><p class="place-copy">${esc(i.detail)}</p>${i.course ? "<h3>추천 코스</h3><p>" + esc(i.course) + "</p>" : ""}${i.address ? "<p>" + esc(i.address) + "</p>" : ""}${i.tip ? "<h3>방문 전 참고</h3><p>" + esc(i.tip) + "</p>" : ""}${links}`;
   if (i.custom) return content;
+
   return (
     content +
-    `<p class="notice">장소 자료 확인 2026.12.27 · 사진은 AI 생성 예시입니다. 이용 시간, 요금, 교통과 주차는 출발 전 안내 페이지에서 확인하세요.</p>${i.cat === "먹거리" ? '<a class="outline" href="/market/?product=' + i.id + '">산지 이야기 보기 →</a>' : ""}`
+    `<p class="notice">${i.modified ? "" : "장소 자료 확인 2026.12.27 · "}${i.photo ? "" : "사진은 AI 생성 예시입니다. "}이용 시간, 요금, 교통과 주차는 출발 전 안내 페이지에서 확인하세요.</p>${i.cat === "먹거리" && (!i.modified || i.originalCategory === "먹거리") ? '<a class="outline" href="/market/?product=' + i.id + '">산지 이야기 보기 →</a>' : ""}`
   );
 }
