@@ -10,7 +10,6 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
       () =>
         "const items = " + readFileSync("public/data/items.json", "utf8") + ";",
     )
-    .replace("./public/js/model.js", new URL("./public/js/model.js", import.meta.url).href)
     .replace("./auth.js", new URL("./auth.js", import.meta.url).href)
     .replace(/^import .* from "(jose|\.\/public\/data\/items.json)";$/gm, "")
     .replace(
@@ -300,19 +299,15 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
       assert.deepEqual(kv.get("saved:member"), [original.id, custom.id]);
     },
   );
-  await t.test("기존 공유 주소와 새 JPG 주소에서 현재 배너를 제공한다", async () => {
-    const { currentMonth, seasonOf, bannerDefaults } = await import("./public/js/model.js");
-    const season = seasonOf(currentMonth());
-    await call("cover", "admin", { season, photo });
-    const version = await store.bannerVersion(season);
-    for (const path of ["/images/share.jpg", `/preview/banner-${bannerDefaults[season]}-${version}.jpg`]) {
-      for (const method of ["GET", "HEAD"]) {
-        const response = await worker.fetch(new Request("https://chulttara.com" + path, { method }), env);
-        assert.equal(response.headers.get("content-type"), "image/jpeg");
-        assert.equal((await response.arrayBuffer()).byteLength, method === "GET" ? photo.size : 0);
-      }
+  await t.test("홈 공유 태그와 이전 미리보기 주소가 메인 화면을 제공한다", async () => {
+    const html = readFileSync("public/index.html", "utf8");
+    const [, image] = html.match(/property="og:image" content="([^"]+)"/);
+    assert.match(image, /^https:\/\/chulttara\.com\/preview\/home-[a-f0-9]+\.jpg$/);
+    const assets = { fetch: (req) => new Response(new URL(req.url).pathname) };
+    for (const url of [image, "https://chulttara.com/preview/banner-1-original.jpg"]) {
+      const response = await worker.fetch(new Request(url), { ASSETS: assets });
+      assert.equal(await response.text(), "/images/share.jpg");
     }
-    await call("cover", "admin", { season, reset: "yes" });
   });
   const season = "봄";
   await call("cover", "member", { season, photo }, 403);
@@ -322,10 +317,6 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
     (await (await call("image?id=봄")).arrayBuffer()).byteLength,
     photo.size,
   );
-  const version = await store.bannerVersion(season);
-  assert.ok(version);
-  await call("cover", "admin", { season, photo });
-  assert.notEqual(await store.bannerVersion(season), version);
   await call("cover", "admin", { season, reset: "yes" });
   assert.deepEqual(await (await call("covers")).json(), []);
   await t.test(

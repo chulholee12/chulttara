@@ -1,7 +1,6 @@
 import { authenticate, localIdentity } from "./auth.js";
 import { DurableObject } from "cloudflare:workers";
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { bannerDefaults, currentMonth, seasonOf } from "./public/js/model.js";
 import items from "./public/data/items.json";
 function readLayout(row) {
   const layout = JSON.parse(row.widths ?? "[]");
@@ -222,10 +221,6 @@ export class Store extends DurableObject {
   endSession(key) {
     this.sql.exec("DELETE FROM sessions WHERE token=?", key);
   }
-  async bannerVersion(id) {
-    if (!this.covers().includes(id)) return null;
-    return (await this.storage.get("banner-version:" + id)) ?? "original";
-  }
   covers() {
     return this.sql
       .exec("SELECT id FROM journal WHERE owner IS NULL AND photo IS NOT NULL")
@@ -252,7 +247,6 @@ export class Store extends DurableObject {
       photo,
       Number(clearPhoto),
     );
-    if (photo) return this.storage.put("banner-version:" + id, crypto.randomUUID());
   }
   stories(user, admin, before, limit = 12) {
     return this.sql
@@ -340,7 +334,6 @@ export class Store extends DurableObject {
       content,
       photo,
     );
-    if (!owner && photo) return this.storage.put("banner-version:" + id, crypto.randomUUID());
   }
   removeEntry(id, user, admin) {
     return this.sql.exec(
@@ -441,45 +434,9 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url),
       route = url.pathname.slice(5);
-    const readOnly = req.method === "GET" || req.method === "HEAD";
-    if (readOnly && (url.pathname === "/images/share.jpg" ||
-        /^\/preview\/banner-\d+-(original|[a-f0-9-]+)\.jpg$/.test(url.pathname))) {
-      const season = seasonOf(currentMonth());
-      const photo = await env.STORE.getByName("chulttara").image(season, null);
-      if (!photo)
-        return env.ASSETS.fetch(new Request(
-          new URL("/images/" + bannerDefaults[season] + ".webp", url),
-          { method: req.method },
-        ));
-      return new Response(req.method === "HEAD" ? null : photo, {
-        headers: {
-          "Content-Type": "image/jpeg",
-          "Content-Length": String(photo.byteLength),
-          "Cache-Control": "no-store",
-          "X-Content-Type-Options": "nosniff",
-        },
-      });
-    }
-    if (url.pathname === "/" && readOnly) {
-      const page = await env.ASSETS.fetch(new Request(url));
-      if (!page.ok) return page;
-      const season = seasonOf(currentMonth());
-      const version = await env.STORE.getByName("chulttara").bannerVersion(season)
-        .catch(() => null);
-      const image = version
-        ? `/preview/banner-${bannerDefaults[season]}-${version}.jpg`
-        : "/images/" + bannerDefaults[season] + ".webp";
-      const response = new HTMLRewriter()
-        .on('meta[property="og:image"]', {
-          element(tag) {
-            tag.setAttribute("content", new URL(image, "https://chulttara.com").href);
-          },
-        })
-        .transform(page);
-      response.headers.delete("ETag");
-      response.headers.set("Cache-Control", "no-store");
-      return req.method === "HEAD" ? new Response(null, response) : response;
-    }
+    // Keep earlier preview links working after switching to a home screenshot.
+    if (/^\/preview\/(home-[a-f0-9]+|banner-\d+-(original|[a-f0-9-]+))\.jpg$/.test(url.pathname))
+      return env.ASSETS.fetch(new Request(new URL("/images/share.jpg", url), req));
     if (
       !url.pathname.startsWith("/api/") &&
       !/^\/(login|admin|member)\//.test(url.pathname)
