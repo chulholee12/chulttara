@@ -1,0 +1,14 @@
+
+{
+  "name": "lucky-waterfall-7b8a",
+  "compatibility_date": "2026-12-27",
+  "assets": {
+    "directory": "./public"
+  },
+  "routes": [
+    {
+      "pattern": "chulttara.com",
+      "custom_domain": true
+    }
+  ]
+}
