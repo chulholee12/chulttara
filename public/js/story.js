@@ -75,9 +75,9 @@ export function writer(root, compress, refresh, row, cancel) {
     <label>제목<input name="title" required maxlength="80"></label>
     <div>여행 이야기 · 최대 3,000자</div>
     <p>본문에 사진을 붙여넣거나 사진 추가를 눌러 여러 장을 선택하세요. 커서 위치에 들어갑니다.</p>
-    <div class="story-body"></div>
+    <div class="story-body" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="여행 이야기" data-placeholder="여행 이야기를 입력하세요."></div>
     <input type="file" multiple accept="image/jpeg,image/png,image/webp" style="display:none">
-    <button type="button" class="outline">사진 추가</button> <span></span> · 장당 20MB 이하
+    <button type="button" class="outline">사진 추가</button> <span class="photo-count"></span> · 장당 20MB 이하
     <p>글과 사진은 누구나 볼 수 있습니다.</p>
     <button class="primary">여행기 게시</button><output role="status"></output>
   </fieldset></form></details>`;
@@ -87,38 +87,54 @@ export function writer(root, compress, refresh, row, cancel) {
     picker = form.querySelector("[type=file]"),
     add = form.querySelector("button"),
     status = form.querySelector("output"),
-    photos = new Map();
-  let active;
+    photos = new WeakMap();
+  let caret;
+  const pictures = () => [...body.querySelectorAll(".story-photo")];
   function count() {
-    form.querySelector("span").textContent = photos.size + " / 5장";
-    add.disabled = photos.size >= 5;
+    const total = pictures().length;
+    form.querySelector(".photo-count").textContent = total + " / 5장";
+    add.disabled = total >= 5;
   }
-  function paragraph(value) {
-    const area = document.createElement("textarea");
-    area.rows = 3;
-    area.maxLength = 3000;
-    area.placeholder = "여행 이야기를 입력하세요.";
-    area.setAttribute("aria-label", "여행 이야기");
-    area.value = value;
-    area.onfocus = () => (active = area);
-    area.onpaste = (event) => {
-      if (!event.clipboardData?.files.length) return;
-      event.preventDefault();
-      insert([...event.clipboardData.files]);
-    };
-    return area;
+  function remember() {
+    const selection = window.getSelection();
+    if (!selection.rangeCount) return;
+    const range = selection.getRangeAt(0);
+    if (body.contains(range.commonAncestorContainer))
+      caret = range.cloneRange();
   }
+  function focusAt(range) {
+    body.focus();
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    remember();
+  }
+  body.onblur = body.onmouseup = body.onkeyup = remember;
+  body.oninput = () => {
+    remember();
+    count();
+  };
+  body.ondrop = (event) => event.preventDefault();
+  body.onpaste = (event) => {
+    if (!event.clipboardData?.files.length) return;
+    event.preventDefault();
+    remember();
+    insert([...event.clipboardData.files]);
+  };
   function reset() {
-    for (const figure of photos.keys())
-      URL.revokeObjectURL(figure.querySelector("img").src);
-    photos.clear();
-    active = paragraph("");
-    body.replaceChildren(active);
+    body.replaceChildren();
+    caret = null;
     count();
   }
   function picture(blob) {
-    const figure = document.createElement("figure");
+    const figure = document.createElement("span");
+    figure.className = "story-photo";
+    figure.contentEditable = "false";
+    figure.draggable = false;
     const img = new Image();
+    if (typeof blob !== "string") {
+      img.onload = img.onerror = () => URL.revokeObjectURL(img.src);
+    }
     img.src =
       typeof blob === "string"
         ? "/api/image?id=" +
@@ -130,18 +146,14 @@ export function writer(root, compress, refresh, row, cancel) {
     remove.type = "button";
     remove.className = "outline";
     remove.textContent = "사진 삭제";
+    img.draggable = false;
     remove.onclick = () => {
-      const before = figure.previousElementSibling,
-        after = figure.nextElementSibling;
-      const cursor = before.value.length;
-      before.value += after.value;
-      after.remove();
+      const range = document.createRange();
+      range.setStartBefore(figure);
+      range.collapse(true);
       figure.remove();
-      photos.delete(figure);
-      URL.revokeObjectURL(img.src);
-      before.focus();
-      before.setSelectionRange(cursor, cursor);
       count();
+      focusAt(range);
     };
     figure.append(img, remove);
     photos.set(figure, blob);
@@ -149,34 +161,38 @@ export function writer(root, compress, refresh, row, cancel) {
   }
   async function insert(files) {
     if (!files.length || fieldset.disabled) return;
-    if (files.length + photos.size > 5) {
+    if (files.length + pictures().length > 5) {
       status.textContent = "사진은 최대 5장까지 추가할 수 있습니다.";
       return;
     }
-    const start = active.selectionStart,
-      end = active.selectionEnd;
+    const range = caret?.cloneRange() ?? document.createRange();
+    if (!body.contains(range.commonAncestorContainer)) {
+      range.selectNodeContents(body);
+    }
+    range.collapse(false);
     fieldset.disabled = true;
+    body.inert = true;
     status.textContent = "사진 준비 중…";
     try {
       const blobs = [];
       for (const file of files) blobs.push(await compress(file));
-      const tail = active.value.slice(end);
-      active.value = active.value.slice(0, start);
-      for (const [index, blob] of blobs.entries()) {
-        const next = paragraph(index === blobs.length - 1 ? tail : "");
-        active.after(picture(blob), next);
-        active = next;
-      }
+      const fragment = document.createDocumentFragment();
+      // Leave a typing position between consecutive photos and after the last one.
+      for (const blob of blobs) fragment.append(picture(blob), "\u200B");
+      const anchor = fragment.lastChild;
+      range.insertNode(fragment);
+      range.setStart(anchor, 1);
+      range.collapse(true);
       count();
       status.textContent = "";
     } catch (error) {
       status.textContent = error.message;
       return;
     } finally {
+      body.inert = false;
       fieldset.disabled = false;
     }
-    active.focus();
-    active.setSelectionRange(0, 0);
+    focusAt(range);
   }
   reset();
   if (row) {
@@ -185,14 +201,10 @@ export function writer(root, compress, refresh, row, cancel) {
     form.elements.region.value = row.region;
     form.elements.title.value = row.title;
     const parts = row.images ? row.content.split("\uFFFC") : [row.content];
-    if (row.photo) {
-      active = paragraph("");
-      body.append(picture("cover"), active);
-    }
-    active.value = parts[0];
-    parts.slice(1).forEach((part, i) => {
-      active = paragraph(part);
-      body.append(picture(String(i)), active);
+    if (row.photo) body.append(picture("cover"));
+    parts.forEach((part, i) => {
+      if (i) body.append(picture(String(i - 1)));
+      body.append(part || "\u200B");
     });
     count();
     form.querySelector(".primary").textContent = "수정 저장";
@@ -207,6 +219,7 @@ export function writer(root, compress, refresh, row, cancel) {
     status.before(close);
     form.elements.title.focus();
   }
+  add.onpointerdown = remember;
   add.onclick = () => picker.click();
   picker.onchange = () => {
     const files = [...picker.files];
@@ -216,24 +229,35 @@ export function writer(root, compress, refresh, row, cancel) {
   form.onsubmit = async (event) => {
     event.preventDefault();
     if (fieldset.disabled) return;
-    const parts = [...body.querySelectorAll("textarea")].map((area) =>
-      area.value.replaceAll("\uFFFC", ""),
-    );
-    const text = parts.join("");
+    const copy = body.cloneNode(true);
+    copy
+      .querySelectorAll(".story-photo")
+      .forEach((item) => item.replaceWith("\uFFFC"));
+    const content = copy.textContent.replaceAll("\u200B", "");
+    const text = content.replaceAll("\uFFFC", "");
+    if (
+      pictures().length > 5 ||
+      content.split("\uFFFC").length !== pictures().length + 1
+    ) {
+      status.textContent =
+        "사진은 사진 추가 버튼으로 최대 5장까지 넣어 주세요.";
+      return;
+    }
     if (!text.trim() || text.length > 3000) {
       status.textContent = "여행 이야기를 1~3,000자로 입력하세요.";
       return;
     }
     const data = new FormData(form);
     data.set("layout", "inline");
-    data.set("content", parts.join("\uFFFC"));
+    data.set("content", content);
     if (row) data.set("id", row.id);
-    for (const figure of body.querySelectorAll("figure")) {
+    for (const figure of pictures()) {
       const item = photos.get(figure);
       if (typeof item === "string") data.append("photo", item);
       else data.append("photo", item, "photo.jpg");
     }
     fieldset.disabled = true;
+    body.inert = true;
     status.textContent = "저장 중…";
     try {
       const res = await fetch("/api/stories", { method: "POST", body: data });
@@ -252,6 +276,7 @@ export function writer(root, compress, refresh, row, cancel) {
       status.textContent =
         "저장하지 못했습니다. 로그인 상태와 입력 내용을 확인하세요.";
     } finally {
+      body.inert = false;
       fieldset.disabled = false;
     }
   };

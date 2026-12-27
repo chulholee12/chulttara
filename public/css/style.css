@@ -935,8 +935,22 @@ iframe {
 #covers #defaultPhoto {margin-bottom:18px}
 #bannerForm label {display:block;font-weight:600}
 #bannerForm output {color:var(--green);font-weight:bold}
-.story-body figure {margin:12px 0;text-align:center}
-.story-body img {display:block;max-height:320px;margin-bottom:8px}
-.story-body textarea {resize:vertical}
+.story-body {
+  min-height: 240px;
+  padding: 16px;
+  margin: 12px 0;
+  background: white;
+  border: 1px solid #ccd9ce;
+  border-radius: 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.8;
+  cursor: text;
+}
+.story-body:focus {outline: 2px solid #17664e}
+.story-body:empty::before {content: attr(data-placeholder);color:#68776e;pointer-events:none}
+.story-photo {display:inline-block;width:100%;position:relative;vertical-align:middle;user-select:none;cursor:default}
+.journal .story-body .story-photo img {display:block;margin:12px auto;max-height:460px}
+.story-photo .outline {position:absolute;right:8px;top:20px;padding:6px 10px;font-size:13px;background:white}
 #entries article img {display:block;margin:12px 0}
 #personal details img {display:block;margin:12px 0}
