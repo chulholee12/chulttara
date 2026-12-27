@@ -1,5 +1,5 @@
 import { $, api } from "./common.js";
-import { esc, path } from "./model.js";
+import { esc, path, photoUrl } from "./model.js";
 const demo = [
   {
     id: 2,
@@ -28,6 +28,13 @@ const demo = [
 export async function shop(items, account) {
   const panel = $("shop"),
     params = new URLSearchParams(location.search);
+  const stories = items
+    .filter((i) => i.cat === "산지")
+    .map(
+      (i) =>
+        `<article class="producer-story" id="place-${i.id}"><a href="${path(i)}">${i.photo ? `<img src="${photoUrl(i)}" alt="">` : ""}<small>${esc(i.region)}</small><h3>${esc(i.title)}</h3><p>${esc(i.desc)}</p>자세히 보기 →</a></article>`,
+    )
+    .join("");
   const products = account.live ? account.products : demo;
   const cart = new Map();
   const cartKey = account.live ? "chulttara-cart" : "chulttara-preview";
@@ -58,7 +65,7 @@ export async function shop(items, account) {
     }
   }
   function draw() {
-    panel.innerHTML = `${$("marketButton") ? "<h2>산지 이야기</h2>" : ""}${account.live ? "" : "<p>기획용 상품입니다. 실제 판매 및 결제는 준비 중입니다.</p>"}${products.map((p) => `<article id="product-${p.id}"><h3>${esc(p.name)}</h3><p>${esc(p.story)}</p><p>${esc(p.producer || "생산자 섭외 중")} · ${esc(p.amount != null ? p.amount.toLocaleString() + "원" : "가격 미정")}</p><div class="row"><a class="outline" href="${path(p)}">산지 여행</a><button class="outline" data-add="${p.id}">담기 +</button>${cart.has(p.id) ? '<button class="outline" data-sub="' + p.id + '">빼기 −</button>' : ""}</div></article>`).join("")}<h3>장바구니</h3>${[...cart].map(([id, n]) => esc(products.find((p) => p.id === id).name) + " × " + n).join(" / ") || "담은 상품이 없습니다."}${account.live && cart.size ? "<p>상품 합계 " + [...cart].reduce((sum, [id, n]) => sum + n * products.find((p) => p.id === id).amount, 0).toLocaleString() + "원</p>" : ""}<div class="row">${account.live && cart.size ? (account.user ? '<button class="primary" id="pay">결제 화면으로</button>' : "로그인 후 주문할 수 있습니다.") : ""}${account.user ? '<button class="outline" id="history">주문 조회</button>' : ""}</div><div id="orders"></div>`;
+    panel.innerHTML = `${$("marketButton") ? "<h2>산지 이야기</h2>" : ""}${stories}${account.live ? "" : "<p>기획용 상품입니다. 실제 판매 및 결제는 준비 중입니다.</p>"}${products.map((p) => `<article id="product-${p.id}"><h3>${esc(p.name)}</h3><p>${esc(p.story)}</p><p>${esc(p.producer || "생산자 섭외 중")} · ${esc(p.amount != null ? p.amount.toLocaleString() + "원" : "가격 미정")}</p><div class="row"><a class="outline" href="${path(p)}">산지 여행</a><button class="outline" data-add="${p.id}">담기 +</button>${cart.has(p.id) ? '<button class="outline" data-sub="' + p.id + '">빼기 −</button>' : ""}</div></article>`).join("")}<h3>장바구니</h3>${[...cart].map(([id, n]) => esc(products.find((p) => p.id === id).name) + " × " + n).join(" / ") || "담은 상품이 없습니다."}${account.live && cart.size ? "<p>상품 합계 " + [...cart].reduce((sum, [id, n]) => sum + n * products.find((p) => p.id === id).amount, 0).toLocaleString() + "원</p>" : ""}<div class="row">${account.live && cart.size ? (account.user ? '<button class="primary" id="pay">결제 화면으로</button>' : "로그인 후 주문할 수 있습니다.") : ""}${account.user ? '<button class="outline" id="history">주문 조회</button>' : ""}</div><div id="orders"></div>`;
     if (account.admin) {
       panel.insertAdjacentHTML(
         "beforeend",

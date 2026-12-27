@@ -15,8 +15,11 @@ export async function api(route, data) {
 }
 export async function catalog() {
   const items = await (await fetch("/data/items.json")).json();
-  const edits = await api("edits").catch(() => ({}));
-  return items.map((i) => ({ ...i, ...edits[i.id] }));
+  const [edits, places] = await Promise.all([
+    api("edits").catch(() => ({})),
+    api("places").catch(() => []),
+  ]);
+  return [...places, ...items].map((i) => ({ ...i, ...edits[i.id] }));
 }
 export async function share(button, url) {
   try {

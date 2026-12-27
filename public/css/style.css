@@ -1052,3 +1052,24 @@ iframe {
 .category-page .section {padding-top:32px}
 .category-page #stories {width:100%;padding-top:12px}
 .category-page #shop article:first-of-type {padding-top:0}
+
+#add-place {
+  margin:20px 0;
+  padding:16px 20px;
+  border:1px solid var(--line);
+  background:var(--mint);
+  border-radius:16px;
+  scroll-margin-top:136px;
+}
+#add-place summary {cursor:pointer;font-weight:700;color:var(--green)}
+#add-place fieldset {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;border:none;margin:20px 0 0;padding:0;min-width:0}
+#add-place .wide {grid-column:1/-1}
+#add-place label {font-size:14px;font-weight:600;min-width:0}
+#add-place :is(input:not([type=checkbox]),textarea,select) {display:block;width:100%;margin-top:6px;border:1px solid var(--line);border-radius:10px;background:white;padding:12px;font:inherit;font-size:16px}
+.place-months {display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.place-months label {display:flex;align-items:center;padding:8px;background:white;border-radius:8px;cursor:pointer}
+.place-months input {accent-color:var(--green)}
+.place-copy {white-space:pre-wrap;overflow-wrap:anywhere}
+.producer-story img {width:min(100%,360px);max-height:220px;object-fit:cover;border-radius:12px;display:block}
+[id^="place-"] {scroll-margin-top:136px;overflow-wrap:anywhere}
+@media(max-width:680px){#add-place fieldset{grid-template-columns:minmax(0,1fr)}}

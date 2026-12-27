@@ -7,6 +7,10 @@ export function journal(account, current) {
   if ($("covers")) banners(account.admin, current, compress);
   if (account.user) {
     writer($("writer"), compress, () => list());
+    if (location.hash === "#writer") {
+      $("writer").querySelector("details").open = true;
+      $("writer").scrollIntoView();
+    }
   } else
     $("writer").innerHTML = account.enabled
       ? '<a href="/auth/">로그인하고 여행기 쓰기 →</a>'

@@ -5,6 +5,11 @@ import { DatabaseSync } from "node:sqlite";
 
 test("계절 사진과 여행기 저장 및 권한", async (t) => {
   const script = readFileSync("worker.js", "utf8")
+    .replace(
+      'import items from "./public/data/items.json";',
+      () =>
+        "const items = " + readFileSync("public/data/items.json", "utf8") + ";",
+    )
     .replace("./auth.js", new URL("./auth.js", import.meta.url).href)
     .replace(/^import .* from "(jose|\.\/public\/data\/items.json)";$/gm, "")
     .replace(
@@ -29,11 +34,19 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
       encodeURIComponent(
         script.replace(
           'import { DurableObject } from "cloudflare:workers";',
-          "class DurableObject {}",
+          "class DurableObject { constructor(ctx){this.ctx=ctx} }",
         ),
       )
   );
-  const store = new Store({ storage: { sql, transactionSync: (fn) => fn() } });
+  const kv = new Map();
+  const store = new Store({
+    storage: {
+      get: (key) => kv.get(key),
+      put: (key, value) => kv.set(key, value),
+      sql,
+      transactionSync: (fn) => fn(),
+    },
+  });
   const env = { ADMIN_EMAIL: "admin", STORE: { getByName: () => store } };
   const mf = {
     async dispatchFetch(url, opts) {
@@ -50,7 +63,7 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
     const headers = { origin: "http://localhost" };
     if (user) headers["test-user"] = user;
     let body;
-    if (route === "remove-story") {
+    if (["saved", "edit", "remove-story"].includes(route)) {
       body = JSON.stringify(fields);
       headers["content-type"] = "application/json";
     } else if (fields) {
@@ -69,6 +82,62 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
   const photo = new Blob([readFileSync("public/images/share.jpg")], {
     type: "image/jpeg",
   });
+  await t.test(
+    "관리자 등록, 공개 목록, 계절 필터, 사진, 상세 안내와 저장",
+    async () => {
+      const { select, info, path } = await import("./public/js/model.js");
+      const data = {
+        region: "제주",
+        cat: "여행",
+        place: "제주도",
+        detail: "봄과 가을 <산책>",
+        month: ["4", "9"],
+        photo,
+      };
+      for (const user of [null, "member"])
+        await call("places", user, data, 403);
+      for (const bad of [
+        { cat: "기타" },
+        { month: "13" },
+        { place: " " },
+        { detail: "" },
+        { photo: new Blob(["bad"]) },
+      ])
+        await call("places", "admin", { ...data, ...bad }, 400);
+      assert.deepEqual(await (await call("places")).json(), []);
+      const { id } = await (await call("places", "admin", data, 201)).json();
+      const list = await (await call("places")).json();
+      assert.equal(list[0].id, id);
+      assert.equal(path(list[0]), "/guide/?id=" + id);
+      assert.match(info(list[0]), /&lt;산책&gt;/);
+      for (const season of ["봄", "가을", "겨울"])
+        assert.equal(
+          select(list, { category: "여행", query: "제주도", season }).length,
+          season === "겨울" ? 0 : 1,
+        );
+      assert.deepEqual(
+        await (await call("place-photo?id=" + id)).arrayBuffer(),
+        await photo.arrayBuffer(),
+      );
+      await call("saved", "member", [id]);
+      assert.deepEqual(kv.get("saved:member"), [id]);
+      await call("edit", "admin", { id, detail: "제주 수정" });
+      assert.equal(
+        (await (await call("edits")).json())[id].detail,
+        "제주 수정",
+      );
+      for (const cat of ["휴식", "먹거리", "산지"])
+        await call(
+          "places",
+          "admin",
+          { cat, region: "제주", place: "제주", detail: "연중" },
+          201,
+        );
+      const rows = await (await call("places")).json();
+      assert.equal(rows.length, 4);
+      assert.equal(rows[0].months.length, 12);
+    },
+  );
   const season = "봄";
   await call("cover", "member", { season, photo }, 403);
   await call("cover", "admin", { season, photo });

@@ -7,10 +7,12 @@ import {
   path,
   info,
   mapLink,
+  photoUrl,
 } from "./model.js";
 import { $, catalog, api, share, signIn } from "./common.js";
 import { shop } from "./shop.js";
-const items = await catalog(),
+const all = await catalog(),
+  items = all.filter((i) => i.cat !== "산지"),
   ideas = await (await fetch("/data/seasons.json")).json();
 const each = (selector, fn) => document.querySelectorAll(selector).forEach(fn);
 const current = Number(
@@ -94,9 +96,16 @@ if (account.user) {
 }
 $("count").textContent = state.saved.size;
 $("showSaved").onclick = () => location.assign("/?saved=1");
-if ($("shop")) shop(items, account);
+if ($("shop")) shop(all, account);
+if (account.admin && ($("discover") || $("shop"))) {
+  import("./place-admin.js").then(({ mount }) =>
+    mount(pageCategory || ($("discover") ? "여행" : "산지")),
+  );
+}
 if ($("stories")) journal(account, seasonOf(current));
 if ($("discover")) discover();
+if (/^#place-\d+$/.test(location.hash))
+  $(location.hash.slice(1))?.scrollIntoView();
 
 function discover() {
   const choices = pageCategory
@@ -157,7 +166,7 @@ function discover() {
       result
         .map(
           (i) =>
-            `<article class="card"><button class="card-open" data-id="${i.id}"><img class="photo" loading="lazy" src="/images/${i.id}.webp" alt=""><div class="card-info"><div class="meta">${esc(i.region)} · ${i.cat}</div><h3>${esc(i.title)}</h3><p>${esc(i.desc)}</p></div></button><button class="save ${saved.has(i.id) ? "on" : ""}" data-save="${i.id}" aria-label="${esc(i.place)} ${saved.has(i.id) ? "저장 취소" : "저장"}" aria-pressed="${saved.has(i.id)}">${heart}</button></article>`,
+            `<article class="card" id="place-${i.id}"><button class="card-open" data-id="${i.id}"><img class="photo" loading="lazy" src="${photoUrl(i)}" alt=""><div class="card-info"><div class="meta">${esc(i.region)} · ${i.cat}</div><h3>${esc(i.title)}</h3><p>${esc(i.desc)}</p></div></button><button class="save ${saved.has(i.id) ? "on" : ""}" data-save="${i.id}" aria-label="${esc(i.place)} ${saved.has(i.id) ? "저장 취소" : "저장"}" aria-pressed="${saved.has(i.id)}">${heart}</button></article>`,
         )
         .join("") ||
       '<div class="empty">' +
@@ -262,7 +271,7 @@ function discover() {
     }
     const i = items.find((i) => i.id === Number(b.dataset.id));
     $("detailContent").innerHTML =
-      `<img class="photo" src="/images/${i.id}.webp" alt=""><div class="dialog-body">${info(i)}<div class="row"><a class="outline" href="${path(i)}">상세 페이지</a><button id="share" class="outline">공유하기</button></div></div>`;
+      `<img class="photo" src="${photoUrl(i)}" alt=""><div class="dialog-body">${info(i)}<div class="row"><a class="outline" href="${path(i)}">상세 페이지</a><button id="share" class="outline">공유하기</button></div></div>`;
     $("share").onclick = (e) => share(e.target, location.origin + path(i));
     $("detail").showModal();
     $("detail").scrollTop = 0;
@@ -276,6 +285,11 @@ function discover() {
   $("atlas").onclick = (e) => {
     const i = items.find((i) => i.id === Number(e.target.dataset.area));
     if (!i) return;
+    if (!i.center) {
+      $("area").innerHTML =
+        `<a href="${mapLink(i)}" target="_blank" rel="noopener">${esc(i.place)} 지도 및 길찾기 ↗</a>`;
+      return;
+    }
     const [x, y] = i.center;
     $("area").innerHTML =
       `<iframe loading="lazy" title="${esc(i.region)} 주변 지도" src="https://www.openstreetmap.org/export/embed.html?bbox=${x - 0.13},${y - 0.08},${x + 0.13},${y + 0.08}&amp;layer=mapnik"></iframe><p>지역 중심의 대략적인 범위입니다. 목적지는 길찾기에서 확인하세요.</p><a href="${mapLink(i)}">${esc(i.place)} 길찾기 ↗</a>`;

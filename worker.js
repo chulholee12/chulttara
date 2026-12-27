@@ -18,6 +18,9 @@ export class Store extends DurableObject {
     );
     this.storage = ctx.storage;
     this.sql.exec(
+      "CREATE TABLE IF NOT EXISTS catalog_entries (id INTEGER PRIMARY KEY, data TEXT NOT NULL, photo BLOB)",
+    );
+    this.sql.exec(
       "CREATE TABLE IF NOT EXISTS story_layout (story TEXT PRIMARY KEY REFERENCES journal(id) ON DELETE CASCADE, widths TEXT NOT NULL)",
     );
     this.sql.exec(
@@ -32,6 +35,40 @@ export class Store extends DurableObject {
     this.sql.exec(
       "CREATE TABLE IF NOT EXISTS member_profiles(id TEXT PRIMARY KEY,nickname TEXT NOT NULL,agreed_at INTEGER NOT NULL,policy_version TEXT NOT NULL)",
     );
+  }
+  addPlace(data, photo) {
+    // Keep generated IDs separate from the numbered static guides.
+    return this.sql
+      .exec(
+        "INSERT INTO catalog_entries(data,photo) VALUES(?,?) RETURNING id + 1000000 AS id",
+        JSON.stringify(data),
+        photo,
+      )
+      .toArray()[0].id;
+  }
+  places() {
+    return this.sql
+      .exec(
+        "SELECT id + 1000000 AS id, data, photo IS NOT NULL AS photo FROM catalog_entries ORDER BY id DESC",
+      )
+      .toArray()
+      .map(({ id, data, photo }) => ({
+        ...JSON.parse(data),
+        id,
+        photo: !!photo,
+        custom: true,
+      }));
+  }
+  placeIds() {
+    return this.sql
+      .exec("SELECT id + 1000000 AS id FROM catalog_entries")
+      .toArray()
+      .map((row) => row.id);
+  }
+  placePhoto(id) {
+    return this.sql
+      .exec("SELECT photo FROM catalog_entries WHERE id=?", id - 1000000)
+      .toArray()[0]?.photo;
   }
   issueLink(token, email, purpose) {
     const now = Date.now();
@@ -342,6 +379,8 @@ export default {
     )
       return env.ASSETS.fetch(req);
     const db = env.STORE.getByName("chulttara");
+    if (route === "places" && req.method === "GET")
+      return json(await db.places());
     if (route === "edits") return json((await db.get("edits")) || {});
     if (
       url.pathname.startsWith("/api/") &&
@@ -371,11 +410,14 @@ export default {
       const before = url.searchParams.get("before") || "z";
       return json(await db.stories(user || null, admin, before));
     }
-    if (route === "image") {
-      const photo = await db.image(
-        url.searchParams.get("id") || "",
-        url.searchParams.get("position"),
-      );
+    if (route === "image" || route === "place-photo") {
+      const photo =
+        route === "place-photo"
+          ? await db.placePhoto(Number(url.searchParams.get("id")))
+          : await db.image(
+              url.searchParams.get("id") || "",
+              url.searchParams.get("position"),
+            );
       return photo
         ? new Response(photo, {
             headers: {
@@ -387,10 +429,10 @@ export default {
           })
         : new Response(null, { status: 404 });
     }
-    if (route === "cover" || route === "stories") {
+    if (["cover", "stories", "places"].includes(route)) {
       if (
         !user ||
-        (route === "cover" && !admin) ||
+        (route !== "stories" && !admin) ||
         req.method !== "POST" ||
         req.headers.get("Origin") !== url.origin
       )
@@ -437,6 +479,34 @@ export default {
           return json({}, 400);
       }
       const photo = photos[0] ?? null;
+      if (route === "places") {
+        const cat = field("cat");
+        if (!["여행", "먹거리", "휴식", "산지"].includes(cat))
+          return json({}, 400);
+        const data = { cat };
+        for (const [key, max] of Object.entries({
+          place: 80,
+          region: 40,
+          title: 100,
+          detail: 2000,
+          address: 200,
+          course: 300,
+          tip: 300,
+        })) {
+          data[key] = field(key);
+          if (data[key].length > max) return json({}, 400);
+        }
+        if (!data.place || !data.region || !data.detail) return json({}, 400);
+        data.title ||= data.place;
+        data.desc = data.detail.slice(0, 100);
+        const months = [...new Set(form.getAll("month").map(Number))];
+        if (months.some((m) => !Number.isInteger(m) || m < 1 || m > 12))
+          return json({}, 400);
+        data.months = months.length
+          ? months.sort((a, b) => a - b)
+          : Array.from({ length: 12 }, (_, i) => i + 1);
+        return json({ id: await db.addPlace(data, photo) }, 201);
+      }
       if (route === "cover") {
         if (field("edit") === "banner") {
           const copy = {};
@@ -590,11 +660,14 @@ export default {
       /^\d{13}-[a-f0-9-]{36}$/.test(body.id)
     )
       return json({}, (await db.removeEntry(body.id, user, admin)) ? 200 : 403);
-    const valid = (id) => items.some((i) => i.id === id);
+    const additions =
+      route === "saved" || route === "edit" ? await db.placeIds() : [];
+    const valid = (id) =>
+      items.some((i) => i.id === id) || additions.includes(id);
     if (
       route === "saved" &&
       Array.isArray(body) &&
-      body.length <= items.length &&
+      body.length <= items.length + additions.length &&
       body.every(valid)
     )
       await db.put("saved:" + user, [...new Set(body)]);

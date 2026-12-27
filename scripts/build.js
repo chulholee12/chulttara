@@ -99,6 +99,14 @@ const page = (head, body) =>
   '</head><body><main class="guide wrap"><a class="outline" href="/">← 철따라 홈</a>' +
   body +
   "</main></body></html>";
+mkdirSync("public/guide", { recursive: true });
+write(
+  "public/guide/index.html",
+  page(
+    "<title>상세 안내 | 철따라</title>",
+    '<h1>상세 안내</h1><img class="photo" hidden alt=""><section id="guide">불러오는 중…</section><button class="outline" id="share" hidden>공유하기</button><script type="module" src="/js/guide.js"></script>',
+  ),
+);
 for (const i of items) {
   const dir = "public" + path(i);
   mkdirSync(dir, { recursive: true });
