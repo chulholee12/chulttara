@@ -352,7 +352,7 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
   await call("image?id=" + row.id, null, null, 404);
 
   await t.test("본문 사진 순서, 제한, 마이페이지와 삭제", async () => {
-    const { storyBody } = await import("./public/js/story.js");
+    const { storyBody, storyCard } = await import("./public/js/story.js");
     const second = new Blob([new Uint8Array([255, 216, 255, 255, 217])]);
     const multi = {
       ...post,
@@ -376,9 +376,23 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
       await call("stories", "member", { ...multi, width }, 400);
     for (const position of [["2"], ["-1", "5"], ["66", "0"], ["1.5", "4"]])
       await call("stories", "member", { ...multi, position }, 400);
-    await call("stories", "member", { ...multi, position: ["23", "0"] });
+    await call(
+      "stories",
+      "member",
+      { ...multi, summary: "가".repeat(101) },
+      400,
+    );
+    await call("stories", "member", { ...multi, coverIndex: "2" }, 400);
+    await call("stories", "member", {
+      ...multi,
+      position: ["23", "0"],
+      summary: "바다 <산책>",
+      coverIndex: "1",
+    });
     const [entry] = await (await call("stories")).json();
     assert.equal(entry.images, 2);
+    assert.match(storyCard(entry), /position=1.*바다 &lt;산책&gt;/);
+    assert.doesNotMatch(storyCard(entry), /첫째|중간|position=0/);
     assert.deepEqual(entry.widths, [35, 80]);
     assert.deepEqual(entry.positions, [23, 0]);
     assert.match(storyBody(entry), /width-35 tens-2 units-3/);
@@ -403,6 +417,8 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
     await call("stories", "member", { ...edit, photo: "4" }, 400);
     const result = await (await call("stories", "member", edit)).json();
     assert.deepEqual(result.widths, [55]);
+    assert.equal(result.coverIndex, 0);
+    assert.equal(result.summary, "");
     assert.deepEqual(result.positions, [45]);
     assert.deepEqual(
       (await (await call("my-stories", "member")).json())[0].positions,
@@ -421,6 +437,26 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
     await call("remove-story", "member", { id: entry.id });
     await call(route + 1, null, null, 404);
   });
+  await t.test(
+    "메인은 최신 여행기 4개만 표시하고 사진 없는 긴 글도 요약한다",
+    async () => {
+      const { storyCard, storyBody } = await import("./public/js/story.js");
+      for (let i = 0; i < 5; i++)
+        await call("stories", "member", {
+          layout: "inline",
+          title: "산책 " + i,
+          region: "서울",
+          content: "가".repeat(2999) + "끝",
+        });
+      const home = await (await call("stories?view=home")).json();
+      const all = await (await call("stories")).json();
+      assert.equal(all.length, 5);
+      assert.deepEqual(home, all.slice(0, 4));
+      assert.match(storyCard(home[0]), /story-placeholder.*가{100}…/);
+      assert.doesNotMatch(storyCard(home[0]), /끝/);
+      assert.match(storyBody(home[0]), /가{2999}끝/);
+    },
+  );
   await t.test("사이트 계정 가입, 권한 분리, 로그아웃", async () => {
     env.ADMIN_EMAIL = "admin@example.com";
     env.ADMIN_PASSWORD = "test password for admin";

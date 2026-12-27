@@ -1,12 +1,34 @@
 import { $, api } from "./common.js";
 import { esc } from "./model.js";
-
 import { banners } from "./banners.js";
-import { storyBody, writer, compress, editButton } from "./story.js";
+import {
+  storyDate,
+  storyCard,
+  storyBody,
+  writer,
+  compress,
+  editButton,
+} from "./story.js";
+
 export function journal(account, current) {
-  if ($("covers")) banners(account.admin, current, compress);
+  const home = !!$("covers");
+  if (home) banners(account.admin, current, compress);
+  const entries = $("entries"),
+    more = $("moreStories");
+  const reader = $("storyReader"),
+    content = $("storyContent");
+  if (home) {
+    const link = document.createElement("a");
+    link.href = "/stories/";
+    link.className = "outline";
+    link.textContent = "여행기 전체 보기 →";
+    entries.after(link);
+  }
   if (account.user) {
-    writer($("writer"), compress, () => list());
+    writer($("writer"), compress, () => {
+      $("writer").querySelector("details").open = false;
+      return list();
+    });
     if (location.hash === "#writer") {
       $("writer").querySelector("details").open = true;
       $("writer").scrollIntoView();
@@ -15,51 +37,91 @@ export function journal(account, current) {
     $("writer").innerHTML = account.enabled
       ? '<a href="/auth/">로그인하고 여행기 쓰기 →</a>'
       : "로그인 서비스 설정 후 여행기를 쓸 수 있습니다.";
-  const entries = $("entries"),
-    more = $("moreStories");
+
+  function dismiss() {
+    if (
+      content.querySelector("form") &&
+      !confirm("수정 중인 내용을 저장하지 않고 닫을까요?")
+    )
+      return;
+    reader.close();
+  }
+  reader.querySelector("button").onclick = dismiss;
+  reader.oncancel = (event) => {
+    event.preventDefault();
+    dismiss();
+  };
+  reader.onclick = (event) => {
+    if (event.target === reader) dismiss();
+  };
+  reader.onclose = () => content.replaceChildren();
+
+  function card(row) {
+    const article = document.createElement("article");
+    article.className = "card";
+    const open = document.createElement("button");
+    open.className = "card-open";
+    open.setAttribute("aria-haspopup", "dialog");
+    open.innerHTML = storyCard(row);
+    article.append(open);
+    open.onclick = () => {
+      const display = document.createElement("div");
+      display.className = "story-reading";
+      const actions = document.createElement("div");
+      actions.className = "reader-actions";
+      content.replaceChildren(display, actions);
+      function render() {
+        display.innerHTML = `<div class="meta">${esc(row.region)} · ${storyDate(row)}</div><h2 id="storyTitle">${esc(row.title)}</h2>${storyBody(row)}`;
+      }
+      render();
+      if (row.editable)
+        actions.append(
+          editButton(row, () => {
+            open.innerHTML = storyCard(row);
+            render();
+            reader.scrollTop = 0;
+          }),
+        );
+      if (row.removable) {
+        const button = document.createElement("button");
+        button.className = "outline";
+        button.textContent = "삭제";
+        button.onclick = async () => {
+          if (!confirm("글과 첨부 사진을 삭제할까요?")) return;
+          try {
+            await api("remove-story", { id: row.id });
+            reader.close();
+            await list();
+          } catch {
+            alert("삭제하지 못했습니다. 로그인 상태를 확인하세요.");
+          }
+        };
+        actions.append(button);
+      }
+      reader.showModal();
+      reader.scrollTop = 0;
+    };
+    return article;
+  }
+
   let cursor = "",
     version = 0;
   async function list(before = "") {
     const request = ++version;
     more.hidden = true;
     try {
-      const rows = await api("stories?before=" + encodeURIComponent(before));
+      const rows = await api(
+        home
+          ? "stories?view=home"
+          : "stories?before=" + encodeURIComponent(before),
+      );
       if (request !== version) return;
       if (!before) entries.replaceChildren();
-      for (const row of rows) {
-        const article = document.createElement("article");
-        const date = new Date(Number(row.id.slice(0, 13))).toLocaleDateString(
-          "ko-KR",
-          { timeZone: "Asia/Seoul" },
-        );
-        const display = document.createElement("div");
-        article.append(display);
-        function render() {
-          display.innerHTML = `<small>${esc(row.region)} · ${date}</small><h3>${esc(row.title)}</h3>${storyBody(row)}`;
-        }
-        render();
-        if (row.editable) article.append(editButton(row, render));
-        if (row.removable) {
-          const button = document.createElement("button");
-          button.className = "outline";
-          button.textContent = "삭제";
-          button.onclick = async () => {
-            if (!confirm("글과 첨부 사진을 삭제할까요?")) return;
-            try {
-              await api("remove-story", { id: row.id });
-              await list();
-            } catch {
-              alert("삭제하지 못했습니다. 로그인 상태를 확인하세요.");
-            }
-          };
-          article.append(button);
-        }
-        entries.append(article);
-      }
+      for (const row of rows) entries.append(card(row));
       if (!entries.children.length)
         entries.textContent = "첫 여행 이야기를 남겨 보세요.";
       cursor = rows.at(-1)?.id;
-      more.hidden = rows.length < 12;
+      more.hidden = home || rows.length < 12;
     } catch {
       if (request === version)
         entries.textContent = "여행기를 불러오지 못했습니다.";

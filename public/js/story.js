@@ -45,6 +45,28 @@ function placement(width, start) {
   return `story-image width-${width} tens-${Math.floor(start / 10)} units-${start % 10}`;
 }
 
+export function storyDate(row) {
+  return new Date(Number(row.id.slice(0, 13))).toLocaleDateString("ko-KR", {
+    timeZone: "Asia/Seoul",
+  });
+}
+
+export function storyCard(row) {
+  const text = (row.summary || row.content)
+    .replaceAll("\uFFFC", " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const chars = Array.from(text);
+  const excerpt =
+    chars.length > 100 ? chars.slice(0, 100).join("") + "…" : text;
+  const url = "/api/image?id=" + encodeURIComponent(row.id);
+  const cover =
+    row.photo || row.images
+      ? `<img class="photo" loading="lazy" alt="" src="${url}${row.photo ? "" : "&amp;position=" + (row.coverIndex || 0)}">`
+      : '<span class="photo story-placeholder" aria-hidden="true"><span class="symbol"></span>철따라 여행기</span>';
+  return `${cover}<div class="card-info"><div class="meta">${esc(row.region)} · ${storyDate(row)}</div><h3>${esc(row.title)}</h3><p>${esc(excerpt)}</p></div>`;
+}
+
 export function storyBody(row) {
   const url = "/api/image?id=" + encodeURIComponent(row.id);
   return storyParts(row)
@@ -121,12 +143,13 @@ export function writer(root, compress, refresh, row, cancel) {
   root.innerHTML = `<details><summary>여행기 쓰기</summary><form><fieldset>
     <label>여행 지역<input name="region" placeholder="예) 강원 강릉시" required maxlength="40"></label>
     <label>제목<input name="title" required maxlength="80"></label>
+    <label>카드 요약 (선택)<input name="summary" maxlength="100" placeholder="비워 두면 본문 앞부분이 표시됩니다."></label>
     <div>여행 이야기 · 최대 3,000자</div>
     <p>사진 파일을 본문에 끌어 놓으세요. 사진을 좌우로 끌어 원하는 위치에 놓고, 테두리의 점으로 크기를 조절하세요.</p>
     <div class="story-body" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="여행 이야기" data-placeholder="여행 이야기를 입력하세요."></div>
     <input type="file" multiple accept="image/jpeg,image/png,image/webp" style="display:none">
     <button type="button" class="outline">사진 추가</button> <span class="photo-count"></span> · 장당 20MB 이하
-    <p>글과 사진은 누구나 볼 수 있습니다.</p>
+    <p>첫 사진이 카드에 표시됩니다. 다른 사진을 선택한 뒤 ‘대표 사진으로 지정’을 눌러 바꿀 수 있습니다. 글과 사진은 누구나 볼 수 있습니다.</p>
     <button class="primary">여행기 게시</button><output role="status"></output>
   </fieldset></form></details>`;
   const form = root.querySelector("form"),
@@ -136,10 +159,18 @@ export function writer(root, compress, refresh, row, cancel) {
     add = form.querySelector("button"),
     status = form.querySelector("output"),
     photos = new WeakMap();
-  let caret, beside;
+  let caret, beside, cover;
   const pictures = () => [...body.querySelectorAll(".story-photo")];
   function count() {
-    const total = pictures().length;
+    const figures = pictures();
+    const total = figures.length;
+    if (!figures.includes(cover)) cover = figures[0];
+    for (const figure of figures) {
+      const mark = photos.get(figure).mark;
+      mark.textContent =
+        figure === cover ? "✓ 대표 사진" : "대표 사진으로 지정";
+      mark.setAttribute("aria-pressed", String(figure === cover));
+    }
     form.querySelector(".photo-count").textContent = total + " / 5장";
     add.disabled = total >= 5;
   }
@@ -500,9 +531,21 @@ export function writer(root, compress, refresh, row, cancel) {
       group.after("\n", groupOf(rest));
       selectPhoto(strip.firstElementChild);
     });
-    controls.append("크기", slider, value, append, split, remove);
+    const mark = button("대표 사진으로 지정", () => {
+      cover = figure;
+      count();
+    });
+    controls.append("크기", slider, value, mark, append, split, remove);
 
-    photos.set(figure, { blob, slider, resize, controls, split, position });
+    photos.set(figure, {
+      blob,
+      slider,
+      resize,
+      controls,
+      split,
+      position,
+      mark,
+    });
     return figure;
   }
   function precedingGroup(range) {
@@ -586,6 +629,7 @@ export function writer(root, compress, refresh, row, cancel) {
     root.querySelector("summary").textContent = "여행기 수정";
     form.elements.region.value = row.region;
     form.elements.title.value = row.title;
+    form.elements.summary.value = row.summary || "";
     for (const part of storyParts(row)) {
       if (typeof part === "string") body.append(part);
       else
@@ -598,6 +642,7 @@ export function writer(root, compress, refresh, row, cancel) {
           "\u200B",
         );
     }
+    cover = pictures()[row.coverIndex || 0];
     count();
     form.querySelector(".primary").textContent = "수정 저장";
     const close = document.createElement("button");
@@ -649,6 +694,7 @@ export function writer(root, compress, refresh, row, cancel) {
     }
     const data = new FormData(form);
     data.set("layout", "inline");
+    data.set("coverIndex", String(Math.max(0, pictures().indexOf(cover))));
     data.set("content", content);
     if (row) data.set("id", row.id);
     for (const figure of pictures()) {

@@ -248,14 +248,15 @@ export class Store extends DurableObject {
       Number(clearPhoto),
     );
   }
-  stories(user, admin, before) {
+  stories(user, admin, before, limit = 12) {
     return this.sql
       .exec(
-        "SELECT widths,id, region,title,content, (SELECT COUNT(*) FROM story_images WHERE story=journal.id) AS images, photo IS NOT NULL AS photo, owner=? AS editable, (owner=? OR ?) AS removable FROM journal LEFT JOIN story_layout ON story_layout.story=journal.id WHERE owner IS NOT NULL AND id < ? ORDER BY id DESC LIMIT 12",
+        "SELECT widths,id, region,title,content, (SELECT COUNT(*) FROM story_images WHERE story=journal.id) AS images, photo IS NOT NULL AS photo, owner=? AS editable, (owner=? OR ?) AS removable FROM journal LEFT JOIN story_layout ON story_layout.story=journal.id WHERE owner IS NOT NULL AND id < ? ORDER BY id DESC LIMIT ?",
         user,
         user,
         Number(admin),
         before,
+        limit,
       )
       .toArray()
       .map(readLayout);
@@ -269,17 +270,7 @@ export class Store extends DurableObject {
       .toArray()
       .map(readLayout);
   }
-  saveStory(
-    id,
-    user,
-    region,
-    title,
-    content,
-    photos,
-    editing,
-    widths,
-    positions,
-  ) {
+  saveStory(id, user, region, title, content, photos, editing, layout) {
     return this.storage.transactionSync(() => {
       if (editing) {
         if (
@@ -307,7 +298,7 @@ export class Store extends DurableObject {
       this.sql.exec(
         "INSERT OR REPLACE INTO story_layout(story,widths) VALUES(?,?)",
         id,
-        JSON.stringify({ widths, positions }),
+        JSON.stringify(layout),
       );
       photos.forEach((photo, index) => {
         this.sql.exec(
@@ -478,7 +469,14 @@ export default {
     if (route === "covers") return json(await db.covers());
     if (route === "stories" && req.method === "GET") {
       const before = url.searchParams.get("before") || "z";
-      return json(await db.stories(user || null, admin, before));
+      return json(
+        await db.stories(
+          user || null,
+          admin,
+          before,
+          url.searchParams.get("view") === "home" ? 4 : 12,
+        ),
+      );
     }
     if (route === "image" || route === "place-photo") {
       const photo =
@@ -665,6 +663,16 @@ export default {
               ))
           )
             return json({}, 400);
+          const summary = field("summary");
+          const coverIndex = Number(field("coverIndex") || 0);
+          if (
+            summary.length > 100 ||
+            !Number.isInteger(coverIndex) ||
+            coverIndex < 0 ||
+            coverIndex >= Math.max(photos.length, 1)
+          )
+            return json({}, 400);
+          const layout = { widths, positions, summary, coverIndex };
           const status = await db.saveStory(
             storyId,
             user,
@@ -673,8 +681,7 @@ export default {
             content,
             photos,
             editing,
-            widths,
-            positions,
+            layout,
           );
           if (status !== 200) return json({}, status);
           if (editing)
@@ -682,8 +689,7 @@ export default {
               region,
               title,
               content,
-              widths,
-              positions,
+              ...layout,
               images: photos.length,
               photo: 0,
             });
