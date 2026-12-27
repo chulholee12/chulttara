@@ -8,7 +8,9 @@ async function load() {
     return;
   }
   $("heading").textContent = s.admin ? "관리자 페이지" : "마이페이지";
-  $("email").textContent = s.email;
+  $("email").textContent = s.nickname
+    ? s.nickname + " 님 · " + s.email
+    : s.email;
   $("logout").onclick = async () => {
     try {
       if (s.local) await api("logout", {});

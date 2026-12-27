@@ -115,26 +115,50 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
         return new Response(null, { status: 503 });
       return Response.json({ id: "test" });
     });
-    await request("/api/signup", { email }, 503);
+    const signup = {
+      email,
+      password,
+      confirm: password,
+      nickname: "철따라여행",
+      terms: true,
+      privacy: true,
+      admin: true,
+    };
+    for (const change of [
+      { terms: false },
+      { privacy: false },
+      { confirm: "wrong" },
+      { nickname: " " },
+      { nickname: "<test>" },
+    ]) {
+      await request("/api/signup", { ...signup, ...change }, 400);
+    }
+    assert.equal(store.member(email), undefined);
+    await request("/api/signup", { ...signup, email: env.ADMIN_EMAIL }, 409);
+    await request("/api/signup", signup, 201);
+    await request(
+      "/api/signup",
+      { ...signup, email: email.toUpperCase() },
+      409,
+    );
+    assert.equal(store.member(email).nickname, signup.nickname);
+    assert.equal(
+      db.prepare("SELECT policy_version FROM member_profiles").get()
+        .policy_version,
+      "v1",
+    );
+    await request("/api/forgot", { email }, 503);
+    assert.equal(sent.length, 0);
     env.RESEND_API_KEY = "test";
     env.MAIL_FROM = "test@example.org";
-    await request("/api/signup", { email: env.ADMIN_EMAIL }, 200);
     await request("/api/forgot", { email: "missing@example.com" }, 200);
     assert.equal(sent.length, 0);
-    await request("/api/signup", { email: "fail@example.com" }, 503);
-    await request("/api/signup", { email: "expired@example.com" }, 200);
-    const expired = sent.at(-1).text.match(/#verify=([a-f0-9]+)/)[1];
+    await request("/api/signup", { ...signup, email: "fail@example.com" }, 201);
+    await request("/api/forgot", { email: "fail@example.com" }, 503);
+    await request("/api/forgot", { email }, 200);
+    const expired = sent.at(-1).text.match(/#reset=([a-f0-9]+)/)[1];
     db.exec("UPDATE account_links SET expires=0");
-    await request("/api/verify", { token: expired, password }, 400);
-    assert.equal(store.member("expired@example.com"), undefined);
-    await request("/api/signup", { email }, 200);
-    const token = sent.at(-1).text.match(/#verify=([a-f0-9]+)/)[1];
-    assert.equal(store.member(email), undefined);
-    await request("/api/reset", { token, password }, 400);
-    await request("/api/verify", { token, password, admin: true }, 200);
-    await request("/api/verify", { token, password }, 400);
-    await request("/api/signup", { email }, 200);
-    assert.doesNotMatch(sent.at(-1).text, /#verify/);
+    await request("/api/reset", { token: expired, password }, 400);
     await request("/api/signin", { email, password: env.ADMIN_PASSWORD }, 401);
     const login = await request("/api/signin", { email, password }, 200);
     cookie = login.headers.get("set-cookie").split(";")[0];

@@ -39,6 +39,43 @@
             type="password"
             autocomplete="new-password"
         /></label>
+        <fieldset id="signupFields" hidden disabled>
+          <label
+            >닉네임<input
+              name="nickname"
+              autocomplete="nickname"
+              placeholder="2~20자, 공백 없이 입력"
+              minlength="2"
+              maxlength="20"
+              required
+          /></label>
+          <label
+            ><input name="terms" type="checkbox" required /> 이용약관 동의
+            (필수)</label
+          >
+          <details>
+            <summary>이용약관 읽기</summary>
+            <p>
+              철따라 회원은 여행지를 저장하고 여행기와 사진을 공개할 수
+              있습니다. 본인의 이메일을 사용하고 타인의 권리나 개인정보를
+              침해하는 글, 사진, 광고를 올리지 마세요. 운영자는 위반 게시물을
+              삭제할 수 있습니다.
+            </p>
+          </details>
+          <label
+            ><input name="privacy" type="checkbox" required /> 개인정보
+            수집·이용 동의 (필수)</label
+          >
+          <details>
+            <summary>수집 항목과 이용 목적 보기</summary>
+            <p>
+              철따라는 가입과 로그인, 계정 관리 및 동의 기록을 위해 이메일,
+              비밀번호 해시, 닉네임, 동의 시각 및 약관 버전을 계정 유지 기간
+              동안 보관합니다. 동의를 거부할 수 있으며, 이 경우 회원가입이
+              제한됩니다. 여행지 검색은 가입 없이도 가능합니다.
+            </p>
+          </details>
+        </fieldset>
         <p id="notice" role="status"></p>
         <button class="primary">로그인</button>
       </form>

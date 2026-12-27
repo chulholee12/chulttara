@@ -917,3 +917,9 @@ iframe {
 #quickLogin a {color:var(--green);font-weight:bold}
 #quickAccess:not([hidden]) {display:block;margin-top:14px}
 @media(max-width:420px){#account{padding:9px 11px}.nav-actions{gap:5px}}
+
+#signupFields {border:0;padding:0;margin:0;min-width:0}
+#signupFields input[type=checkbox] {display:inline-block;width:18px;height:18px;margin:0 6px 0 0;vertical-align:middle;accent-color:var(--green)}
+#signupFields details {margin:4px 0 16px 24px;font-size:14px;color:var(--muted)}
+#signupFields summary {cursor:pointer;color:var(--green)}
+#notice {font-size:14px;line-height:1.6}

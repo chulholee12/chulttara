@@ -64,11 +64,11 @@ export async function authenticate(req, db, env, route) {
     return respond("입력값을 확인하세요.");
   const body = await req.json().catch(() => null);
   const password = body?.password;
-  const finish = route === "verify" || route === "reset";
-  const sending = route === "signup" || route === "forgot";
+  const finish = route === "reset";
+  const sending = route === "forgot";
   const invalid = () =>
     respond(
-      "링크가 만료되었거나 이미 사용됐습니다. 인증 메일을 다시 요청해 주세요.",
+      "링크가 만료되었거나 이미 사용됐습니다. 재설정 메일을 다시 요청해 주세요.",
     );
   const tokenHash =
     finish &&
@@ -105,6 +105,35 @@ export async function authenticate(req, db, env, route) {
   )
     return respond("시도가 너무 많습니다. 10분 후 다시 시도하세요.", 429);
   const admin = email === env.ADMIN_EMAIL?.trim().toLowerCase();
+  if (route === "signup") {
+    const nickname =
+      typeof body.nickname === "string" ? body.nickname.trim() : "";
+    if (!/^[\p{L}\p{N}_-]{2,20}$/u.test(nickname))
+      return respond(
+        "닉네임은 글자, 숫자, 밑줄, 하이픈으로 2~20자까지 입력하세요.",
+      );
+    if (body.confirm !== password) return respond("비밀번호가 서로 다릅니다.");
+    if (body.terms !== true || body.privacy !== true)
+      return respond("필수 동의 항목을 확인하세요.");
+    const salt = randomBytes(16).toString("hex");
+    if (
+      admin ||
+      !(await db.register(
+        email,
+        salt,
+        derive(password, salt).toString("hex"),
+        nickname,
+      ))
+    )
+      return respond(
+        "사용할 수 없는 이메일입니다. 다른 이메일로 가입하거나 로그인하세요.",
+        409,
+      );
+    return respond(
+      "회원가입이 완료됐습니다. 비밀번호를 입력해 로그인하세요.",
+      201,
+    );
+  }
   if (finish) {
     if (admin) return invalid();
     const salt = randomBytes(16).toString("hex");
@@ -118,28 +147,19 @@ export async function authenticate(req, db, env, route) {
     )
       return invalid();
     return respond(
-      route === "verify"
-        ? "이메일 인증과 회원가입이 완료됐습니다. 로그인해 주세요."
-        : "비밀번호를 변경하고 기존 기기에서 로그아웃했습니다. 다시 로그인해 주세요.",
+      "비밀번호를 변경하고 기존 기기에서 로그아웃했습니다. 다시 로그인해 주세요.",
       200,
     );
   }
   if (sending) {
-    const existing = await db.member(email);
-    const signup = route === "signup";
     const message =
-      "입력한 주소로 안내가 가능한 경우 메일을 보냈습니다. 스팸함도 확인해 주세요.";
-    if (admin || (!signup && !existing)) return respond(message, 200);
-    let text =
-      "이미 가입된 이메일입니다. 로그인 화면에서 비밀번호 찾기를 이용하세요.";
-    const subject = signup ? "회원가입 안내" : "비밀번호 재설정";
-    if (!existing || !signup) {
-      const token = randomBytes(32).toString("hex");
-      const purpose = signup ? "verify" : "reset";
-      await db.issueLink(digest(token), email, purpose);
-      const origin = env.SITE_ORIGIN || "https://chulttara.com";
-      text = `철따라 ${subject}\n\n15분 안에 아래 링크에서 ${signup ? "이메일 인증과 회원가입을 완료하세요" : "새 비밀번호를 설정하세요"}.\n${origin}/auth/#${purpose}=${token}`;
-    }
+      "가입된 주소라면 재설정 메일이 전송됩니다. 스팸함도 확인해 주세요.";
+    if (admin || !(await db.member(email))) return respond(message, 200);
+    const token = randomBytes(32).toString("hex");
+    await db.issueLink(digest(token), email, "reset");
+    const origin = env.SITE_ORIGIN || "https://chulttara.com";
+    const subject = "비밀번호 재설정";
+    const text = `철따라 비밀번호 재설정\n\n15분 안에 아래 링크에서 새 비밀번호를 설정하세요.\n${origin}/auth/#reset=${token}`;
     try {
       const result = await fetch("https://api.resend.com/emails", {
         method: "POST",
@@ -186,7 +206,7 @@ export async function authenticate(req, db, env, route) {
     const hash = derive(password, member?.salt || "missing");
     if (!member || !timingSafeEqual(hash, Buffer.from(member.hash, "hex")))
       return fail();
-    user = { sub: member.id, email, admin: false };
+    user = { sub: member.id, email, nickname: member.nickname, admin: false };
   }
   if (
     !(await db.startSession(

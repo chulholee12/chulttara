@@ -15,6 +15,9 @@ export class Store extends DurableObject {
     this.sql.exec(
       "CREATE TABLE IF NOT EXISTS account_links(token TEXT PRIMARY KEY,email TEXT,purpose TEXT,expires INTEGER)",
     );
+    this.sql.exec(
+      "CREATE TABLE IF NOT EXISTS member_profiles(id TEXT PRIMARY KEY,nickname TEXT NOT NULL,agreed_at INTEGER NOT NULL,policy_version TEXT NOT NULL)",
+    );
   }
   issueLink(token, email, purpose) {
     const now = Date.now();
@@ -41,7 +44,7 @@ export class Store extends DurableObject {
     const email = this.linkEmail(token, purpose);
     if (!email) return false;
     this.sql.exec("DELETE FROM account_links WHERE email=?", email);
-    if (purpose === "verify") return !!this.register(email, salt, hash);
+
     const member = this.member(email);
     if (!member) return false;
     this.sql.exec(
@@ -74,18 +77,31 @@ export class Store extends DurableObject {
     }
     return true;
   }
-  register(email, salt, hash) {
-    return this.sql.exec(
-      "INSERT OR IGNORE INTO members VALUES(?,?,?,?)",
+  register(email, salt, hash, nickname) {
+    const id = "member:" + crypto.randomUUID();
+    const inserted = this.sql.exec(
+      "INSERT OR IGNORE INTO members(email,id,salt,hash) VALUES(?,?,?,?)",
       email,
-      "member:" + crypto.randomUUID(),
+      id,
       salt,
       hash,
     ).rowsWritten;
+    if (!inserted) return false;
+    this.sql.exec(
+      "INSERT INTO member_profiles VALUES(?,?,?,?)",
+      id,
+      nickname,
+      Date.now(),
+      "v1",
+    );
+    return true;
   }
   member(email) {
     return this.sql
-      .exec("SELECT * FROM members WHERE email=?", email)
+      .exec(
+        "SELECT members.*, nickname FROM members LEFT JOIN member_profiles USING(id) WHERE email=?",
+        email,
+      )
       .toArray()[0];
   }
   startSession(key, user, expires, old, hash) {
@@ -232,9 +248,7 @@ export default {
     if (route === "edits") return json((await db.get("edits")) || {});
     if (
       url.pathname.startsWith("/api/") &&
-      ["signup", "verify", "forgot", "reset", "signin", "logout"].includes(
-        route,
-      )
+      ["signup", "forgot", "reset", "signin", "logout"].includes(route)
     )
       return authenticate(req, db, env, route);
     const local = await localIdentity(req, db, env);
@@ -360,6 +374,8 @@ export default {
         admin,
         enabled: true,
         email: who?.email,
+        nickname: local?.nickname,
+        recoveryEnabled: !!(env.RESEND_API_KEY && env.MAIL_FROM),
         local: !!local,
         access: !!(env.ACCESS_ISSUER && env.ACCESS_AUD),
         saved: user ? (await db.get("saved:" + user)) || [] : [],
