@@ -44,5 +44,5 @@ export async function signIn(email, password) {
   const session = await api("session").catch(() => null);
   if (!session?.user)
     throw Error("로그인 상태를 확인할 수 없습니다. 쿠키 설정을 확인하세요.");
-  location.assign(session.admin ? "/admin/" : "/member/");
+  location.replace("/");
 }

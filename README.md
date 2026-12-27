@@ -49,7 +49,7 @@ npx wrangler secret put ADMIN_EMAIL
 npx wrangler secret put ADMIN_PASSWORD
 ```
 
-관리자는 같은 로그인 폼에서 지정한 이메일과 비밀번호로 로그인하면 /admin/ 으로 이동합니다. ADMIN_PASSWORD 미설정 시 기존 Access 관리자 인증만 사용할 수 있습니다.
+회원과 관리자 모두 로그인하면 메인 페이지로 이동합니다. 오른쪽 상단에서 마이페이지 또는 관리자 페이지를 열 수 있습니다. ADMIN_PASSWORD 미설정 시 기존 Access 관리자 인증만 사용할 수 있습니다.
 
 기존 인증을 병행하는 경우 Cloudflare Access에서 /login/* 경로에 인증 앱을 연결하고 로그인 쿠키를 /api/에서도 사용할 수 있게 구성합니다. 허용한 인증 제공자의 계정으로 로그인합니다. 운영 비밀값은 Worker secrets, 로컬 값은 Git에서 제외한 .dev.vars에 설정합니다.
 

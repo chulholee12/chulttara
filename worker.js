@@ -263,7 +263,7 @@ export default {
     }
     if (url.pathname.startsWith("/login/"))
       return user
-        ? Response.redirect(url.origin + home, 302)
+        ? Response.redirect(url.origin + "/", 302)
         : new Response("Cloudflare Access 로그인 설정을 확인하세요.", {
             status: 401,
           });

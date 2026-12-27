@@ -163,6 +163,10 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
     const login = await request("/api/signin", { email, password }, 200);
     cookie = login.headers.get("set-cookie").split(";")[0];
     assert.equal(
+      (await request("/login/", null, 302)).headers.get("location"),
+      "http://localhost/",
+    );
+    assert.equal(
       (await request("/admin/", null, 302)).headers.get("location"),
       "http://localhost/member/",
     );
@@ -189,10 +193,33 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
     );
     cookie = adminLogin.headers.get("set-cookie").split(";")[0];
     assert.equal(
+      (await request("/login/", null, 302)).headers.get("location"),
+      "http://localhost/",
+    );
+    assert.equal(
       (await request("/member/", null, 302)).headers.get("location"),
       "http://localhost/admin/",
     );
     env.ADMIN_PASSWORD = "rotated test password";
     await request("/api/my-stories", null, 401);
   });
+});
+
+test("일반 회원과 관리자 로그인 후 메인 페이지로 이동", async (t) => {
+  const { signIn } = await import("./public/js/common.js");
+  const destinations = [];
+  const oldLocation = globalThis.location;
+  globalThis.location = { replace: (url) => destinations.push(url) };
+  t.after(() => {
+    if (oldLocation === undefined) delete globalThis.location;
+    else globalThis.location = oldLocation;
+  });
+  let admin = false;
+  t.mock.method(globalThis, "fetch", async (url) =>
+    Response.json(url === "/api/session" ? { user: true, admin } : {}),
+  );
+  await signIn("member@example.com", "test password");
+  admin = true;
+  await signIn("admin@example.com", "test password");
+  assert.deepEqual(destinations, ["/", "/"]);
 });

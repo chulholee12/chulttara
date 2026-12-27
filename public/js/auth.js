@@ -60,10 +60,9 @@ function mode() {
 }
 mode();
 window.onhashchange = mode;
-const go = (s) => location.replace(s.admin ? "/admin/" : "/member/");
 api("session")
   .then((s) => {
-    if (s.user && !token) go(s);
+    if (s.user && !token) location.replace("/");
     recoveryEnabled = s.recoveryEnabled !== false;
     if (route === "forgot" && !recoveryEnabled) mode();
     $("access").hidden = !s.access;
