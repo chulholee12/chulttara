@@ -15,6 +15,16 @@ npm run dev
 
 로컬 기본 주소는 http://localhost:8787 입니다. 개발 서버는 로컬 Durable Object 저장소를 사용합니다. 배포는 따로 수행해야 합니다.
 
+## Cloudflare 운영 배포
+
+변경한 파일을 검토하고 커밋한 뒤 main 브랜치에서 아래 명령을 실행합니다.
+
+```sh
+npm run push
+```
+
+이 명령은 빌드와 테스트를 거친 커밋을 GitHub origin/main으로 푸시합니다. 미커밋 파일이 있으면 중단합니다. 빌드로 생성물이 변경되면 해당 파일도 검토하고 커밋하세요. 새 커밋이 올라가면 연결된 Cloudflare Workers Builds가 lucky-waterfall-7b8a를 chulttara.com에 배포합니다. 명령이 출력하는 GitHub 링크에서 빌드 성공 여부를 확인하세요. 이미 푸시된 커밋은 재배포되지 않습니다.
+
 ## 콘텐츠 수정
 
 - scripts/template.html은 홈 원본이며 scripts/build.js가 public/index.html, guide/{id}/index.html, 404.html, sitemap.xml을 생성합니다. 수정 후 npm run build를 실행하고 생성물도 함께 관리합니다. 장소 삭제 시 기존 상세 폴더도 삭제합니다.

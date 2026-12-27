@@ -4,7 +4,8 @@
   "scripts": {
     "build": "node scripts/build.js",
     "test": "node --test",
-    "dev": "npm run build && wrangler dev"
+    "dev": "npm run build && wrangler dev",
+    "push": "node scripts/push.js"
   },
   "dependencies": {
     "jose": "^6.3.1"
