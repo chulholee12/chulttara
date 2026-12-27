@@ -859,3 +859,16 @@ iframe {
 #orders {
   scroll-margin-top: 100px;
 }
+
+.journal { padding-block: 40px; scroll-margin-top: 90px; overflow-wrap:anywhere; }
+.journal h2 {margin-bottom:20px}
+.journal summary {cursor:pointer;font-weight:700}
+.journal-grid,#entries {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:24px;margin-top:24px}
+.journal fieldset,.journal article {min-width:0;margin:0;border:1px solid #d6e4da;border-radius:18px;padding:20px;background:#fafbf7}
+.journal form {min-width:0;margin-top:16px}
+.journal input,.journal textarea {display:block;width:100%;padding:12px;margin:6px 0 16px;border:1px solid #ccd9ce;background:white;border-radius:10px;font:inherit}
+.journal img {width:100%;max-height:460px;object-fit:contain;border-radius:12px}
+#covers img {aspect-ratio:2;object-fit:cover}
+.journal p {white-space:pre-wrap;line-height:1.8}
+.journal output {display:block;margin-top:10px}
+#moreStories[hidden]{display:none}

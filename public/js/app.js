@@ -1,3 +1,4 @@
+import {journal} from "./journal.js";
 import {
   select,
   seasonOf,
@@ -222,6 +223,7 @@ $("detail").onclick = (e) => {
 };
 render();
 shop(items, account);
+journal(account, seasonOf(current));
 
 $("atlas").onclick = (e) => {
   const i = items.find((i) => i.id === Number(e.target.dataset.area));

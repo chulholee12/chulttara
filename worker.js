@@ -2,6 +2,53 @@ import { DurableObject } from "cloudflare:workers";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import items from "./public/data/items.json";
 export class Store extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec(
+      "CREATE TABLE IF NOT EXISTS journal (id TEXT PRIMARY KEY, owner TEXT, region TEXT, title TEXT, content TEXT, photo BLOB)",
+    );
+  }
+  covers() {
+    return this.sql
+      .exec("SELECT id FROM journal WHERE owner IS NULL")
+      .toArray()
+      .map((r) => r.id);
+  }
+  stories(user, admin, before) {
+    return this.sql
+      .exec(
+        "SELECT id, region,title,content, photo IS NOT NULL AS photo, (owner=? OR ?) AS removable FROM journal WHERE owner IS NOT NULL AND id < ? ORDER BY id DESC LIMIT 12",
+        user,
+        Number(admin),
+        before,
+      )
+      .toArray();
+  }
+  image(id) {
+    return this.sql
+      .exec("SELECT photo FROM journal WHERE id=?", id)
+      .toArray()[0]?.photo;
+  }
+  saveEntry(id, owner, region, title, content, photo) {
+    this.sql.exec(
+      "INSERT OR REPLACE INTO journal VALUES(?,?,?,?,?,?)",
+      id,
+      owner,
+      region,
+      title,
+      content,
+      photo,
+    );
+  }
+  removeEntry(id, user, admin) {
+    return this.sql.exec(
+      "DELETE FROM journal WHERE id=? AND (owner=? OR ?)",
+      id,
+      user,
+      Number(admin),
+    ).rowsWritten;
+  }
   get(key) {
     return this.ctx.storage.get(key);
   }
@@ -77,6 +124,89 @@ export default {
         : new Response("Cloudflare Access 로그인 설정을 확인하세요.", {
             status: 401,
           });
+    const seasons = ["봄", "여름", "가을", "겨울"];
+    if (route === "covers") return json(await db.covers());
+    if (route === "stories" && req.method === "GET") {
+      const before = url.searchParams.get("before") || "z";
+      return json(await db.stories(user || null, admin, before));
+    }
+    if (route === "image") {
+      const photo = await db.image(url.searchParams.get("id") || "");
+      return photo
+        ? new Response(photo, {
+            headers: {
+              "Content-Type": "image/jpeg",
+              "Cache-Control": "no-store",
+              "X-Content-Type-Options": "nosniff",
+              "Content-Security-Policy": "default-src 'none'",
+            },
+          })
+        : new Response(null, { status: 404 });
+    }
+    if (route === "cover" || route === "stories") {
+      if (
+        !user ||
+        (route === "cover" && !admin) ||
+        req.method !== "POST" ||
+        req.headers.get("Origin") !== url.origin
+      )
+        return json({}, 403);
+      if (!(
+        Number(req.headers.get("Content-Length")) > 0 &&
+        Number(req.headers.get("Content-Length")) <= 1050000
+      ))
+        return json({}, 413);
+      const form = await req.formData().catch(() => null);
+      if (!form) return json({}, 400);
+      const field = (k) =>
+        typeof form.get(k) === "string" ? form.get(k).trim() : "";
+      const id = field("season");
+      if (route === "cover" && !seasons.includes(id)) return json({}, 400);
+      const file = form.get("photo");
+      let photo = null;
+      if (file) {
+        if (!(file instanceof File) || file.size > 1000000)
+          return json({}, 400);
+        photo = await file.arrayBuffer();
+        const bytes = new Uint8Array(photo);
+        if (
+          bytes[0] !== 255 ||
+          bytes[1] !== 216 ||
+          bytes[2] !== 255 ||
+          bytes.at(-2) !== 255 ||
+          bytes.at(-1) !== 217
+        )
+          return json({}, 400);
+      }
+      if (route === "cover") {
+        if (photo) await db.saveEntry(id, null, null, null, null, photo);
+        else if (field("reset") === "yes")
+          await db.removeEntry(id, user, admin);
+        else return json({}, 400);
+      } else {
+        const region = field("region"),
+          title = field("title"),
+          content = field("content");
+        if (
+          !region ||
+          region.length > 40 ||
+          !title ||
+          title.length > 80 ||
+          !content ||
+          content.length > 3000
+        )
+          return json({}, 400);
+        await db.saveEntry(
+          Date.now() + "-" + crypto.randomUUID(),
+          user,
+          region,
+          title,
+          content,
+          photo,
+        );
+      }
+      return json({ ok: true });
+    }
     const products = JSON.parse(env.PRODUCTS || "[]");
     const live = !!(
       env.STRIPE_SECRET &&
@@ -125,6 +255,12 @@ export default {
     )
       return json({}, 403);
     const body = await req.json().catch(() => null);
+    if (
+      route === "remove-story" &&
+      typeof body?.id === "string" &&
+      /^\d{13}-[a-f0-9-]{36}$/.test(body.id)
+    )
+      return json({}, (await db.removeEntry(body.id, user, admin)) ? 200 : 403);
     const valid = (id) => items.some((i) => i.id === id);
     if (
       route === "saved" &&
