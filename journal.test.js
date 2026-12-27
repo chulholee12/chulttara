@@ -119,6 +119,26 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
   const [row] = await (await call("stories")).json();
   assert.equal(row.title, post.title);
   assert.ok(!row.removable && !row.owner && row.photo);
+  const editStory = {
+    id: row.id,
+    layout: "inline",
+    region: "속초",
+    title: "수정",
+    content: "\uFFFC해변",
+    photo: "cover",
+  };
+  for (const user of [null, "other", "admin"]) {
+    await call("stories", user, editStory, 403);
+    assert.ok(!(await (await call("stories", user)).json())[0].editable);
+  }
+  await call("stories", "member", editStory);
+  const [updated] = await (await call("stories", "member")).json();
+  assert.ok(updated.editable);
+  assert.equal(updated.id, row.id);
+  assert.equal(updated.title, editStory.title);
+  assert.equal(updated.region, editStory.region);
+  assert.equal(updated.content, editStory.content);
+  await call("image?id=" + row.id + "&position=0");
   await call("remove-story", "other", { id: row.id }, 403);
   await call("remove-story", "member", { id: row.id });
   await call("image?id=" + row.id, null, null, 404);
@@ -155,6 +175,19 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
         (await (await call(route + i)).arrayBuffer()).byteLength,
         file.size,
       );
+    const edit = {
+      ...multi,
+      id: entry.id,
+      content: "수정\uFFFC끝",
+      photo: "1",
+    };
+    await call("stories", "member", { ...edit, photo: "4" }, 400);
+    await call("stories", "member", edit);
+    assert.deepEqual(
+      await (await call(route + 0)).arrayBuffer(),
+      await second.arrayBuffer(),
+    );
+    await call(route + 1, null, null, 404);
     await call("remove-story", "other", { id: entry.id }, 403);
     await call("remove-story", "member", { id: entry.id });
     await call(route + 1, null, null, 404);

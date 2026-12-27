@@ -166,7 +166,8 @@ export class Store extends DurableObject {
   stories(user, admin, before) {
     return this.sql
       .exec(
-        "SELECT id, region,title,content, (SELECT COUNT(*) FROM story_images WHERE story=journal.id) AS images, photo IS NOT NULL AS photo, (owner=? OR ?) AS removable FROM journal WHERE owner IS NOT NULL AND id < ? ORDER BY id DESC LIMIT 12",
+        "SELECT id, region,title,content, (SELECT COUNT(*) FROM story_images WHERE story=journal.id) AS images, photo IS NOT NULL AS photo, owner=? AS editable, (owner=? OR ?) AS removable FROM journal WHERE owner IS NOT NULL AND id < ? ORDER BY id DESC LIMIT 12",
+        user,
         user,
         Number(admin),
         before,
@@ -181,9 +182,31 @@ export class Store extends DurableObject {
       )
       .toArray();
   }
-  saveStory(id, user, region, title, content, photos) {
-    this.storage.transactionSync(() => {
-      this.saveEntry(id, user, region, title, content, null);
+  saveStory(id, user, region, title, content, photos, editing = false) {
+    return this.storage.transactionSync(() => {
+      if (editing) {
+        if (
+          !this.sql
+            .exec("SELECT id FROM journal WHERE id=? AND owner=?", id, user)
+            .toArray().length
+        )
+          return 403;
+        photos = photos.map((item) =>
+          typeof item === "string"
+            ? this.image(id, item === "cover" ? null : Number(item))
+            : item,
+        );
+        if (photos.some((item) => !item)) return 400;
+        this.sql.exec(
+          "UPDATE journal SET region=?, title=?, content=?, photo=NULL WHERE id=? AND owner=?",
+          region,
+          title,
+          content,
+          id,
+          user,
+        );
+        this.sql.exec("DELETE FROM story_images WHERE story=?", id);
+      } else this.saveEntry(id, user, region, title, content, null);
       photos.forEach((photo, index) => {
         this.sql.exec(
           "INSERT INTO story_images VALUES(?,?,?)",
@@ -192,6 +215,7 @@ export class Store extends DurableObject {
           photo,
         );
       });
+      return 200;
     });
   }
   image(id, position) {
@@ -358,9 +382,19 @@ export default {
       if (route === "cover" && !seasons.includes(id)) return json({}, 400);
       const files = form.getAll("photo");
       const inline = route === "stories" && field("layout") === "inline";
+      const editing = route === "stories" && form.has("id");
+      if (editing && (!inline || !field("id"))) return json({}, 400);
       if (files.length > (inline ? 5 : 1)) return json({}, 400);
       const photos = [];
       for (const file of files) {
+        if (
+          editing &&
+          typeof file === "string" &&
+          /^(cover|[0-4])$/.test(file)
+        ) {
+          photos.push(file);
+          continue;
+        }
         if (!(file instanceof File) || file.size > 1000000)
           return json({}, 400);
         const photo = await file.arrayBuffer();
@@ -420,10 +454,29 @@ export default {
           text.length > 3000
         )
           return json({}, 400);
-        const storyId = Date.now() + "-" + crypto.randomUUID();
-        if (inline)
-          await db.saveStory(storyId, user, region, title, content, photos);
-        else await db.saveEntry(storyId, user, region, title, content, photo);
+        const storyId = editing
+          ? field("id")
+          : Date.now() + "-" + crypto.randomUUID();
+        if (inline) {
+          const status = await db.saveStory(
+            storyId,
+            user,
+            region,
+            title,
+            content,
+            photos,
+            editing,
+          );
+          if (status !== 200) return json({}, status);
+          if (editing)
+            return json({
+              region,
+              title,
+              content,
+              images: photos.length,
+              photo: 0,
+            });
+        } else await db.saveEntry(storyId, user, region, title, content, photo);
       }
       return json({ ok: true });
     }

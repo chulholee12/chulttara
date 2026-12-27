@@ -1,4 +1,4 @@
-import { storyBody } from "./story.js";
+import { storyBody, editButton } from "./story.js";
 import { $, api, catalog } from "./common.js";
 import { esc, path } from "./model.js";
 async function load() {
@@ -32,12 +32,19 @@ async function load() {
       .map((i) => `<a href="${path(i)}">${esc(i.place)} ↗</a>`)
       .join("") || "아직 저장한 여행지가 없습니다.") +
     "<h2>내 여행기 · 최근 30개</h2>" +
-    (stories
-      .map(
-        (i) =>
-          `<details><summary>${esc(i.region)} · ${esc(i.title)}</summary>${storyBody(i)}</details>`,
-      )
-      .join("") || "아직 작성한 여행기가 없습니다.");
+    (stories.length ? "" : "아직 작성한 여행기가 없습니다.");
+  for (const row of stories) {
+    const details = document.createElement("details");
+    const summary = document.createElement("summary");
+    const body = document.createElement("div");
+    function render() {
+      summary.textContent = row.region + " · " + row.title;
+      body.innerHTML = storyBody(row);
+    }
+    render();
+    details.append(summary, editButton(row, render), body);
+    $("personal").append(details);
+  }
 }
 load().catch(
   () =>

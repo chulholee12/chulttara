@@ -2,31 +2,7 @@ import { $, api } from "./common.js";
 import { esc } from "./model.js";
 
 import { banners } from "./banners.js";
-import { storyBody, writer } from "./story.js";
-async function compress(file) {
-  if (file.size > 20000000) throw Error("20MB 이하 사진을 선택하세요.");
-  const bitmap = await createImageBitmap(file).catch(() => null);
-  if (!bitmap)
-    throw Error("사진을 읽지 못했습니다. JPG, PNG, WebP 파일을 확인하세요.");
-  const canvas = document.createElement("canvas");
-  try {
-    for (const size of [1920, 1440, 1024, 720]) {
-      const scale = Math.min(1, size / Math.max(bitmap.width, bitmap.height));
-      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-      canvas
-        .getContext("2d")
-        .drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      const blob = await new Promise((resolve) =>
-        canvas.toBlob(resolve, "image/jpeg", 0.84),
-      );
-      if (blob && blob.size <= 1000000) return blob;
-    }
-    throw Error("사진 크기를 줄여 다시 시도해 주세요.");
-  } finally {
-    bitmap.close();
-  }
-}
+import { storyBody, writer, compress, editButton } from "./story.js";
 export function journal(account, current) {
   banners(account.admin, current, compress);
   if (account.user) {
@@ -52,7 +28,13 @@ export function journal(account, current) {
           "ko-KR",
           { timeZone: "Asia/Seoul" },
         );
-        article.innerHTML = `<small>${esc(row.region)} · ${date}</small><h3>${esc(row.title)}</h3>${storyBody(row)}`;
+        const display = document.createElement("div");
+        article.append(display);
+        function render() {
+          display.innerHTML = `<small>${esc(row.region)} · ${date}</small><h3>${esc(row.title)}</h3>${storyBody(row)}`;
+        }
+        render();
+        if (row.editable) article.append(editButton(row, render));
         if (row.removable) {
           const button = document.createElement("button");
           button.className = "outline";

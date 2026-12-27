@@ -16,7 +16,60 @@ export function storyBody(row) {
   );
 }
 
-export function writer(root, compress, refresh) {
+export async function compress(file) {
+  if (file.size > 20000000) throw Error("20MB 이하 사진을 선택하세요.");
+  const bitmap = await createImageBitmap(file).catch(() => null);
+  if (!bitmap)
+    throw Error("사진을 읽지 못했습니다. JPG, PNG, WebP 파일을 확인하세요.");
+  const canvas = document.createElement("canvas");
+  try {
+    for (const size of [1920, 1440, 1024, 720]) {
+      const scale = Math.min(1, size / Math.max(bitmap.width, bitmap.height));
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      canvas
+        .getContext("2d")
+        .drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise((resolve) =>
+        canvas.toBlob(resolve, "image/jpeg", 0.84),
+      );
+      if (blob && blob.size <= 1000000) return blob;
+    }
+    throw Error("사진 크기를 줄여 다시 시도해 주세요.");
+  } finally {
+    bitmap.close();
+  }
+}
+export function editButton(row, refresh) {
+  const button = document.createElement("button");
+  button.className = "outline";
+  button.textContent = "수정";
+  button.onclick = () => {
+    const editor = document.createElement("div");
+    editor.className = "journal";
+    button.after(editor);
+    button.hidden = true;
+    function close() {
+      editor.remove();
+      button.hidden = false;
+      button.focus();
+    }
+    writer(
+      editor,
+      compress,
+      (updated) => {
+        Object.assign(row, updated);
+        refresh();
+        close();
+      },
+      row,
+      close,
+    );
+  };
+  return button;
+}
+
+export function writer(root, compress, refresh, row, cancel) {
   root.innerHTML = `<details><summary>여행기 쓰기</summary><form><fieldset>
     <label>여행 지역<input name="region" placeholder="예) 강원 강릉시" required maxlength="40"></label>
     <label>제목<input name="title" required maxlength="80"></label>
@@ -66,7 +119,12 @@ export function writer(root, compress, refresh) {
   function picture(blob) {
     const figure = document.createElement("figure");
     const img = new Image();
-    img.src = URL.createObjectURL(blob);
+    img.src =
+      typeof blob === "string"
+        ? "/api/image?id=" +
+          encodeURIComponent(row.id) +
+          (blob === "cover" ? "" : "&position=" + blob)
+        : URL.createObjectURL(blob);
     img.alt = "첨부할 여행 사진";
     const remove = document.createElement("button");
     remove.type = "button";
@@ -121,6 +179,34 @@ export function writer(root, compress, refresh) {
     active.setSelectionRange(0, 0);
   }
   reset();
+  if (row) {
+    root.querySelector("details").open = true;
+    root.querySelector("summary").textContent = "여행기 수정";
+    form.elements.region.value = row.region;
+    form.elements.title.value = row.title;
+    const parts = row.images ? row.content.split("\uFFFC") : [row.content];
+    if (row.photo) {
+      active = paragraph("");
+      body.append(picture("cover"), active);
+    }
+    active.value = parts[0];
+    parts.slice(1).forEach((part, i) => {
+      active = paragraph(part);
+      body.append(picture(String(i)), active);
+    });
+    count();
+    form.querySelector(".primary").textContent = "수정 저장";
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "outline";
+    close.textContent = "취소";
+    close.onclick = () => {
+      reset();
+      cancel();
+    };
+    status.before(close);
+    form.elements.title.focus();
+  }
   add.onclick = () => picker.click();
   picker.onchange = () => {
     const files = [...picker.files];
@@ -141,13 +227,23 @@ export function writer(root, compress, refresh) {
     const data = new FormData(form);
     data.set("layout", "inline");
     data.set("content", parts.join("\uFFFC"));
-    for (const figure of body.querySelectorAll("figure"))
-      data.append("photo", photos.get(figure), "photo.jpg");
+    if (row) data.set("id", row.id);
+    for (const figure of body.querySelectorAll("figure")) {
+      const item = photos.get(figure);
+      if (typeof item === "string") data.append("photo", item);
+      else data.append("photo", item, "photo.jpg");
+    }
     fieldset.disabled = true;
     status.textContent = "저장 중…";
     try {
       const res = await fetch("/api/stories", { method: "POST", body: data });
       if (!res.ok) throw Error();
+      if (row) {
+        const updated = await res.json();
+        reset();
+        refresh(updated);
+        return;
+      }
       form.reset();
       reset();
       status.textContent = "저장했습니다.";
