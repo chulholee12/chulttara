@@ -62,7 +62,7 @@ export async function shop(items, account) {
     if (account.admin) {
       panel.insertAdjacentHTML(
         "beforeend",
-        '<a id="admin" class="outline" href="#covers">계절 사진 관리</a><h3>여행 상세 설명 관리</h3><select id="editItem" aria-label="장소">' +
+        '<a id="admin" class="outline" href="#covers">메인 배너 사진·문구 관리</a><h3>여행 상세 설명 관리</h3><select id="editItem" aria-label="장소">' +
           items
             .map(
               (i) =>

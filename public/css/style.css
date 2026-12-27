@@ -923,3 +923,14 @@ iframe {
 #signupFields details {margin:4px 0 16px 24px;font-size:14px;color:var(--muted)}
 #signupFields summary {cursor:pointer;color:var(--green)}
 #notice {font-size:14px;line-height:1.6}
+
+.hero :is(h1, .eyebrow, p, .hero-caption) { white-space:pre-line; overflow-wrap:anywhere }
+.hero [hidden] {display:none}
+.hero-content {min-width:0; padding-bottom:80px}
+.hero-caption {max-width:calc(100% - 48px)}
+#covers .hero {margin-block:18px}
+#covers .hero input {margin:0;padding:0;border:0}
+#covers .hero form {margin:0}
+#covers #defaultPhoto {margin-bottom:18px}
+#bannerForm label {display:block;font-weight:600}
+#bannerForm output {color:var(--green);font-weight:bold}

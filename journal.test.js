@@ -78,6 +78,40 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
   );
   await call("cover", "admin", { season, reset: "yes" });
   assert.deepEqual(await (await call("covers")).json(), []);
+  await t.test(
+    "관리자 배너 저장, 문구만 변경, 사진 복원, 입력 검증",
+    async () => {
+      const edit = {
+        season,
+        edit: "banner",
+        headline: "봄날",
+        placeholder: "검색",
+        caption: "봄꽃",
+        description: "봄 여행",
+        eyebrow: "SPRING",
+      };
+      await call("cover", null, edit, 403);
+      await call("cover", "member", edit, 403);
+      await call("cover", "admin", { ...edit, headline: " " }, 400);
+      await call(
+        "cover",
+        "admin",
+        { ...edit, description: "가".repeat(161) },
+        400,
+      );
+      await call("cover", "admin", { ...edit, photo });
+      await call("cover", "admin", { ...edit, headline: "새로운\n봄" });
+      const [row] = await (await call("banners")).json();
+      assert.equal(row.copy.headline, "새로운\n봄");
+      assert.equal(row.photo, true);
+      await call("cover", "admin", { ...edit, clearPhoto: "yes" });
+      await call("image?id=봄", null, null, 404);
+      assert.equal(
+        (await (await call("banners")).json())[0].copy.caption,
+        "봄꽃",
+      );
+    },
+  );
   const post = { region: "강릉", title: "바다", content: "산책", photo };
   await call("stories", null, post, 403);
   await call("stories", "member", post);

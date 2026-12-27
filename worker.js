@@ -134,9 +134,30 @@ export class Store extends DurableObject {
   }
   covers() {
     return this.sql
-      .exec("SELECT id FROM journal WHERE owner IS NULL")
+      .exec("SELECT id FROM journal WHERE owner IS NULL AND photo IS NOT NULL")
       .toArray()
       .map((r) => r.id);
+  }
+  banners() {
+    return this.sql
+      .exec(
+        "SELECT id, content, photo IS NOT NULL AS photo FROM journal WHERE owner IS NULL",
+      )
+      .toArray()
+      .map(({ id, content, photo }) => ({
+        id,
+        copy: JSON.parse(content || "null"),
+        photo: !!photo,
+      }));
+  }
+  updateBanner(id, copy, photo, clearPhoto) {
+    this.sql.exec(
+      "INSERT INTO journal(id,content,photo) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET content=excluded.content, photo=CASE WHEN ? THEN NULL ELSE COALESCE(excluded.photo,journal.photo) END WHERE journal.owner IS NULL",
+      id,
+      copy,
+      photo,
+      Number(clearPhoto),
+    );
   }
   stories(user, admin, before) {
     return this.sql
@@ -268,6 +289,7 @@ export default {
             status: 401,
           });
     const seasons = ["봄", "여름", "가을", "겨울"];
+    if (route === "banners") return json(await db.banners());
     if (route === "covers") return json(await db.covers());
     if (route === "stories" && req.method === "GET") {
       const before = url.searchParams.get("before") || "z";
@@ -322,7 +344,30 @@ export default {
           return json({}, 400);
       }
       if (route === "cover") {
-        if (photo) await db.saveEntry(id, null, null, null, null, photo);
+        if (field("edit") === "banner") {
+          const copy = {};
+          for (const [key, max] of Object.entries({
+            eyebrow: 60,
+            headline: 60,
+            description: 160,
+            caption: 60,
+            placeholder: 45,
+          })) {
+            const value = field(key).replace(/\r\n?/g, "\n");
+            if (
+              value.length > max ||
+              (!value && ["headline", "placeholder"].includes(key))
+            )
+              return json({}, 400);
+            copy[key] = value;
+          }
+          await db.updateBanner(
+            id,
+            JSON.stringify(copy),
+            photo,
+            field("clearPhoto") === "yes",
+          );
+        } else if (photo) await db.saveEntry(id, null, null, null, null, photo);
         else if (field("reset") === "yes")
           await db.removeEntry(id, user, admin);
         else return json({}, 400);
