@@ -2,7 +2,7 @@ import { $, api } from "./common.js";
 import { esc } from "./model.js";
 import { banners } from "./banners.js";
 import {
-  boards, currentBoard, storyDate,
+  featuredStory, boards, currentBoard, storyDate,
   storyCard,
   storyBody,
   writer,
@@ -88,6 +88,13 @@ export function journal(account, current) {
         display.innerHTML = `<div class="meta">${esc(row.region)} · ${storyDate(row)}</div><h2 id="storyTitle">${esc(row.title)}</h2>${storyBody(row)}`;
       }
       render();
+      if (row.id === featuredStory.id) {
+        const link = document.createElement("a");
+        link.href = featuredStory.path;
+        link.className = "outline";
+        link.textContent = "원문 페이지 열기";
+        actions.append(link);
+      }
       if (row.editable)
         actions.append(
           editButton(row, () => {

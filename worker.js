@@ -1,7 +1,8 @@
 import { authenticate, localIdentity } from "./auth.js";
 import { DurableObject } from "cloudflare:workers";
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { bannerDefaults, currentMonth, seasonOf, mergeCatalog, photoUrl, path } from "./public/js/model.js";
+import { featuredStory, storyBody, storyDate } from "./public/js/story.js";
+import { esc, bannerDefaults, currentMonth, seasonOf, mergeCatalog, photoUrl, path } from "./public/js/model.js";
 import items from "./public/data/items.json";
 const boards = ["travel", "food", "rest", "market"];
 function readLayout(row) {
@@ -264,6 +265,15 @@ export class Store extends DurableObject {
     );
     if (photo) return this.storage.put("banner-version:" + id, crypto.randomUUID());
   }
+  featuredArticle() {
+    const [row] = this.sql.exec(
+      `SELECT widths, id, region, title, content, photo IS NOT NULL AS photo,
+        (SELECT COUNT(*) FROM story_images WHERE story = journal.id) AS images
+       FROM journal LEFT JOIN story_layout ON story_layout.story = journal.id
+       WHERE id = ? AND owner IS NOT NULL`, featuredStory.id,
+    ).toArray();
+    return row ? readLayout(row) : null;
+  }
   stories(user, admin, before, limit = 12, board = "") {
     return this.sql
       .exec(
@@ -477,10 +487,50 @@ export default {
   },
 };
 
+async function articleResponse(req, env, url) {
+  const canonical = "https://chulttara.com" + featuredStory.path;
+  if (url.pathname !== featuredStory.path || url.origin === "http://chulttara.com")
+    return Response.redirect(canonical, 301);
+  const row = await env.STORE.getByName("chulttara").featuredArticle();
+  if (!row) return new Response("게시글을 찾을 수 없습니다.", { status: 404 });
+  const text = (row.summary || row.content).replaceAll("\uFFFC", " ").replace(/\s+/g, " ").trim();
+  const description = esc(Array.from(text).slice(0, 150).join(""));
+  const title = esc(row.title);
+  const image = row.images || row.photo
+    ? "/api/image?id=" + row.id + (row.images ? "&amp;position=" + (row.coverIndex || 0) : "")
+    : "/images/share.jpg";
+  const published = new Date(Number(row.id.slice(0, 13))).toISOString();
+  const html = `<!doctype html><html lang="ko"><head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>${title} | 철따라 맛따라</title>
+    <meta name="description" content="${description}">
+    <link rel="canonical" href="${canonical}">
+    <meta property="og:type" content="article"><meta property="og:url" content="${canonical}">
+    <meta property="og:title" content="${title}"><meta property="og:description" content="${description}">
+    <meta property="og:image" content="https://chulttara.com${image}">
+    <meta property="article:published_time" content="${published}">
+    <link rel="stylesheet" href="/css/style.css"></head><body>
+    <header class="top"><nav class="wrap nav article-nav" aria-label="글 경로">
+    <a class="brand" href="/"><span class="symbol"></span>철따라</a>
+    <a href="/food/">맛따라</a><a href="/food/?view=restaurants">맛집 찾기</a></nav></header>
+    <main class="wrap journal article-page"><article class="story-reading">
+    <div class="meta">${esc(row.region)} · <time datetime="${published}">${storyDate(row)}</time></div>
+    <h1>${title}</h1>${storyBody(row)}</article>
+    <a class="outline" href="/food/#stories">맛따라 글 더 보기</a></main></body></html>`;
+  return new Response(req.method === "HEAD" ? null : html, { headers: {
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "no-cache",
+    "Content-Security-Policy": "default-src 'self'; frame-src https://www.google.com/maps; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+    "X-Content-Type-Options": "nosniff",
+  } });
+}
+
 async function handle(req, env, fromApp) {
     const url = new URL(req.url),
       route = url.pathname.slice(5);
     const readOnly = req.method === "GET" || req.method === "HEAD";
+    if (readOnly && [featuredStory.path, featuredStory.path.slice(0, -1)].includes(url.pathname))
+      return articleResponse(req, env, url);
     const httpHome = readOnly && url.pathname === "/" && url.origin === "http://chulttara.com";
     if (httpHome) {
       url.protocol = "https:";

@@ -4,6 +4,7 @@ import {
   mkdirSync,
 } from "node:fs";
 import { esc, path, info, bannerDefaults, currentMonth, seasonOf } from "../public/js/model.js";
+import { featuredStory } from "../public/js/story.js";
 const items = JSON.parse(read("public/data/items.json"));
 const host = "https://chulttara.com";
 const homeImage = bannerDefaults[seasonOf(currentMonth())] + ".webp";
@@ -70,7 +71,7 @@ for (const entry of [home, ...sections]) {
       "<!--page-title-->",
       entry === home
         ? ""
-        : `<div class="category-intro"><a href="/">← 철따라 홈</a>${entry === stories ? ' / <a href="/rest/">길따라</a> / 여행기' : ''}<h1>${title}</h1><p>${description}</p></div>`,
+        : `<div class="category-intro"><a href="/">← 철따라 홈</a>${entry === stories ? ' / <a href="/rest/">길따라</a> / 여행기' : ''}<h1>${title}</h1><p>${description}</p>${url === "/food/" ? `<p class="featured-link"><a href="${featuredStory.path}">부산 초량 갈비골목의 밀양갈비 이야기</a></p>` : ""}</div>`,
     )
     .replace(
       "<body>",
@@ -164,7 +165,7 @@ write(
 write(
   "public/sitemap.xml",
   '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
-    ["/", ...sections.map((s) => s.url), ...items.map(path)]
+    ["/", ...sections.map((s) => s.url), featuredStory.path, ...items.map(path)]
       .map((p) => "<url><loc>" + host + p + "</loc></url>")
       .join("") +
     "</urlset>",

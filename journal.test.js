@@ -10,6 +10,7 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
       () =>
         "const items = " + readFileSync("public/data/items.json", "utf8") + ";",
     )
+    .replace("./public/js/story.js", new URL("./public/js/story.js", import.meta.url).href)
     .replace("./public/js/model.js", new URL("./public/js/model.js", import.meta.url).href)
     .replace("./auth.js", new URL("./auth.js", import.meta.url).href)
     .replace(/^import .* from "(jose|\.\/public\/data\/items.json)";$/gm, "")
@@ -60,6 +61,21 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
       return worker.fetch(req, env);
     },
   };
+  await t.test("밀양갈비 원문은 로그인과 JS 없이 열리고 수정 및 삭제가 반영된다", async () => {
+    const { featuredStory: { id, path } } = await import("./public/js/story.js");
+    const url = "https://chulttara.com" + path;
+    const read = () => mf.dispatchFetch(url, {});
+    assert.equal((await read()).status, 404);
+    store.saveEntry(id, "member", "부산", "밀양갈비", "초량 <script>", null);
+    const html = await (await read()).text();
+    assert.ok(html.includes('<link rel="canonical" href="' + url + '">'));
+    assert.match(html, /<h1>밀양갈비<\/h1><p>초량 &lt;script&gt;<\/p>/);
+    assert.equal((await mf.dispatchFetch(url.slice(0, -1), {})).status, 301);
+    store.saveEntry(id, "member", "부산", "수정 제목", "수정 본문", null);
+    assert.match(await (await read()).text(), /수정 본문/);
+    store.removeEntry(id, "member", false);
+    assert.equal((await read()).status, 404);
+  });
   const call = async (route, user, fields, status = 200) => {
     const headers = { origin: "http://localhost" };
     if (user) headers["test-user"] = user;
