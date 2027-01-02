@@ -1183,3 +1183,47 @@ iframe {
 .location-preview .story-location {padding:0;border:none;margin-bottom:0}
 .story-location iframe {display:block;width:100%;height:clamp(215px,35vh,340px);margin:10px 0;border:0;border-radius:10px;background:white}
 .story-location a {display:inline-block;padding:10px 12px 10px 0;color:var(--green);text-decoration:underline;text-underline-offset:4px}
+
+/* Seasonal banner carousel */
+.hero.rotating {isolation:isolate;touch-action:pan-y pinch-zoom}
+.hero-slide,.hero.rotating::before {
+  position:absolute;inset:0;width:100%;height:100%;pointer-events:none;
+}
+.hero-slide {object-fit:cover;z-index:-2;opacity:0;transition:opacity .55s ease}
+.hero-slide.active {opacity:1}
+.hero.rotating::before {
+  content:"";z-index:-1;background:linear-gradient(90deg,#0a2423ca,#0a24237d 39%,#0a24230d 82%);
+}
+.hero-controls {
+  position:absolute;left:clamp(18px,4vw,60px);bottom:18px;
+  display:flex;align-items:center;background:#0a2423cf;color:white;
+  border-radius:24px;font-size:14px;font-variant-numeric:tabular-nums;
+}
+.hero-controls button {
+  display:grid;place-items:center;width:44px;height:44px;
+  background:transparent;color:white;border:0;padding:0;font-size:26px;cursor:pointer;
+}
+.hero-controls button:last-child {font-size:15px;border-left:1px solid #ffffff50}
+.hero-controls button:hover {background:#ffffff24;border-radius:50%}
+.hero.rotating .hero-caption {max-width:calc(100% - 280px)}
+#bannerStrip {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+#bannerStrip button {position:relative;border:2px solid transparent;padding:2px;background:white;border-radius:10px;cursor:pointer}
+#bannerStrip button[aria-pressed=true] {border-color:var(--green)}
+#bannerStrip img {display:block;width:100%;border-radius:6px}
+#bannerStrip span {position:absolute;bottom:4px;left:4px;background:#0a2423d9;color:white;padding:1px 6px;border-radius:5px;font-size:12px}
+#bannerTools .row {margin:12px 0;gap:6px;flex-wrap:wrap}
+#bannerTools button {padding:10px 12px}
+#bannerTools button:disabled {opacity:.4}
+#bannerForm fieldset {min-width:0}
+#bannerPhoto {max-width:100%}
+@media(max-width:680px) {
+  .hero-slide {object-position:60% center}
+  .hero.rotating::before {background:linear-gradient(90deg,#123631c9,#12363155)}
+  .hero.rotating .hero-caption {position:static;max-width:100%;margin:12px 22px 0;overflow-wrap:anywhere}
+  .hero.rotating {flex-direction:column;justify-content:center;align-items:stretch;padding-bottom:76px}
+  .hero.rotating .hero-content {padding-bottom:0}
+  #covers #bannerStrip img {aspect-ratio:1}
+}
+@media(prefers-reduced-motion:reduce) {
+  .hero-slide {transition:none}
+}

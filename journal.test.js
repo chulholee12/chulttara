@@ -381,6 +381,8 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
   assert.ok(version);
   await call("cover", "admin", { season, photo });
   assert.notEqual(await store.bannerVersion(season), version);
+  const [savedBanner] = await (await call("banners")).json();
+  assert.equal(savedBanner.version, await store.bannerVersion(season));
   await call("cover", "admin", { season, reset: "yes" });
   assert.deepEqual(await (await call("covers")).json(), []);
   await t.test(
@@ -404,13 +406,33 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
         { ...edit, description: "가".repeat(161) },
         400,
       );
-      await call("cover", "admin", { ...edit, photo });
+      const [published] = await (await call("cover", "admin", { ...edit, photo })).json();
+      assert.ok(published.version);
       await call("cover", "admin", { ...edit, headline: "새로운\n봄" });
       const [row] = await (await call("banners")).json();
       assert.equal(row.copy.headline, "새로운\n봄");
       assert.equal(row.photo, true);
+      assert.equal(row.version, published.version);
+      const second = new Blob([new Uint8Array([255, 216, 255, 255, 217])]);
+      const batch = { ...edit, version: row.version, photo: ["0", second, photo] };
+      await call("cover", "member", batch, 403);
+      await call("cover", "admin", { ...batch, photo: Array(6).fill(second) }, 400);
+      const [slides] = await (await call("cover", "admin", batch)).json();
+      assert.equal(slides.count, 3);
+      assert.notEqual(slides.version, row.version);
+      await call("cover", "admin", batch, 409);
+      await call("cover", "admin", { ...edit, headline: "문구 변경" });
+      assert.equal((await (await call("image?id=봄&position=1")).arrayBuffer()).byteLength, second.size);
+      const [sorted] = await (await call("cover", "admin", {
+        ...edit, version: slides.version, photo: ["1", "0"],
+      })).json();
+      assert.equal(sorted.count, 2);
+      assert.equal((await (await call("image?id=봄")).arrayBuffer()).byteLength, second.size);
+      await call("image?id=봄&position=2", null, null, 404);
       await call("cover", "admin", { ...edit, clearPhoto: "yes" });
+      await call("image?id=봄&position=1", null, null, 404);
       await call("image?id=봄", null, null, 404);
+      assert.equal((await (await call("banners")).json())[0].version, null);
       assert.equal(
         (await (await call("banners")).json())[0].copy.caption,
         "봄꽃",

@@ -243,27 +243,41 @@ export class Store extends DurableObject {
       .toArray()
       .map((r) => r.id);
   }
-  banners() {
-    return this.sql
+  async banners() {
+    const rows = this.sql
       .exec(
-        "SELECT id, content, photo IS NOT NULL AS photo FROM journal WHERE owner IS NULL",
+        "SELECT id, content, photo IS NOT NULL AS photo, (SELECT COUNT(*) FROM story_images WHERE story = journal.id) AS extra FROM journal WHERE owner IS NULL",
       )
       .toArray()
-      .map(({ id, content, photo }) => ({
+      .map(async ({ id, content, photo, extra }) => ({
+        count: photo ? 1 + extra : 0,
         id,
         copy: JSON.parse(content || "null"),
         photo: !!photo,
+        version: photo ? (await this.storage.get("banner-version:" + id)) ?? "original" : null,
       }));
+    return Promise.all(rows);
   }
-  updateBanner(id, copy, photo, clearPhoto) {
-    this.sql.exec(
-      "INSERT INTO journal(id,content,photo) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET content=excluded.content, photo=CASE WHEN ? THEN NULL ELSE COALESCE(excluded.photo,journal.photo) END WHERE journal.owner IS NULL",
-      id,
-      copy,
-      photo,
-      Number(clearPhoto),
-    );
-    if (photo) return this.storage.put("banner-version:" + id, crypto.randomUUID());
+  async updateBanner(id, copy, photos, clear, version) {
+    // Position zero stays in journal for existing home and share preview URLs.
+    if (photos.some(item => typeof item === "string")) {
+      if (!version || version !== await this.bannerVersion(id)) return false;
+      photos = photos.map(item => typeof item === "string"
+        ? this.image(id, item === "0" ? null : Number(item)) : item);
+      if (photos.some(item => !item)) return false;
+    }
+    this.storage.transactionSync(() => {
+      this.sql.exec(
+        "INSERT INTO journal(id,content,photo) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET content=excluded.content, photo=CASE WHEN ? THEN NULL ELSE COALESCE(excluded.photo,journal.photo) END WHERE journal.owner IS NULL",
+        id, copy, photos[0] ?? null, Number(clear),
+      );
+      if (clear || photos.length)
+        this.sql.exec("DELETE FROM story_images WHERE story=?", id);
+      for (let i = 1; i < photos.length; i++)
+        this.sql.exec("INSERT INTO story_images VALUES(?,?,?)", id, i, photos[i]);
+    });
+    if (photos.length) await this.storage.put("banner-version:" + id, crypto.randomUUID());
+    return true;
   }
   article(id) {
     const [row] = this.sql.exec(
@@ -602,15 +616,18 @@ async function handle(req, env, fromApp) {
       const absolute = (href) => new URL(href, url.origin).href;
       const season = seasonOf(currentMonth());
       const banner = banners.find((row) => row.id === season);
+      const imageUrls = banner?.photo
+        ? Array.from({ length: banner.count }, (_, i) => absolute(
+            "/api/image?id=" + encodeURIComponent(season) + "&v=" + banner.version +
+            (i ? "&position=" + i : ""),
+          ))
+        : [absolute("/images/" + bannerDefaults[season] + ".webp")];
       return json({
         season,
         banner: {
           copy: banner?.copy ?? null,
-          imageUrl: absolute(
-            banner?.photo
-              ? "/api/image?id=" + encodeURIComponent(season)
-              : "/images/" + bannerDefaults[season] + ".webp",
-          ),
+          imageUrl: imageUrls[0],
+          imageUrls,
         },
         items: mergeCatalog(items, places, edits).map((item) => ({
           ...item,
@@ -693,7 +710,7 @@ async function handle(req, env, fromApp) {
       if (!(
         Number(req.headers.get("Content-Length")) > 0 &&
         Number(req.headers.get("Content-Length")) <=
-          (route === "stories" ? 5050000 : 1050000)
+          (route === "stories" || route === "cover" ? 5050000 : 1050000)
       ))
         return json({}, 413);
       const form = await req.formData().catch(() => null);
@@ -706,9 +723,16 @@ async function handle(req, env, fromApp) {
       const inline = route === "stories" && field("layout") === "inline";
       const editing = route === "stories" && form.has("id");
       if (editing && (!inline || !field("id"))) return json({}, 400);
-      if (files.length > (inline ? 5 : 1)) return json({}, 400);
+      const bannerEdit = route === "cover" && field("edit") === "banner";
+      if (bannerEdit && files.length && field("clearPhoto") === "yes") return json({}, 400);
+      if (files.length > (inline || bannerEdit ? 5 : 1)) return json({}, 400);
       const photos = [];
       for (const file of files) {
+        if (bannerEdit && typeof file === "string" && /^[0-4]$/.test(file)) {
+          if (photos.includes(file)) return json({}, 400);
+          photos.push(file);
+          continue;
+        }
         if (
           editing &&
           typeof file === "string" &&
@@ -799,12 +823,15 @@ async function handle(req, env, fromApp) {
               return json({}, 400);
             copy[key] = value;
           }
-          await db.updateBanner(
+          const saved = await db.updateBanner(
             id,
             JSON.stringify(copy),
-            photo,
+            photos,
             field("clearPhoto") === "yes",
+            field("version"),
           );
+          if (!saved) return json({}, 409);
+          return json(await db.banners());
         } else if (photo) await db.saveEntry(id, null, null, null, null, photo);
         else if (field("reset") === "yes")
           await db.removeEntry(id, user, admin);
