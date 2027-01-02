@@ -506,8 +506,8 @@ async function stripe(env, path, body) {
 }
 const appOrigin = "https://app.chulttara.com";
 const appRoutes = {
-  GET: new Set(["session", "stories", "my-stories", "orders"]),
-  POST: new Set(["signin", "signup", "forgot", "logout", "saved", "stories", "remove-story", "checkout"]),
+  GET: new Set(["session", "comments", "stories", "my-stories", "orders"]),
+  POST: new Set(["signin", "signup", "forgot", "logout", "saved", "stories", "remove-story", "comments", "remove-comment", "checkout"]),
 };
 
 export default {

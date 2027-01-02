@@ -744,6 +744,13 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
     assert.equal(post.status,200);
     const [story] = await (await request("/api/my-stories",null,200)).json();
     assert.equal(story.title,"앱에서 쓴 글");
+    assert.equal((await mobile("comments", "POST", {id: story.id, message: "앱 댓글"})).status, 201);
+    const response = await mobile("comments?id=" + story.id, "GET");
+    assert.equal(response.headers.get("Access-Control-Allow-Origin"), origin);
+    const [comment] = (await response.json()).rows;
+    assert.equal(comment.message, "앱 댓글");
+    assert.equal((await mobile("remove-comment", "POST", {id: comment.id})).status, 200);
+    assert.equal((await mobile("moderate-story", "POST", {id: story.id, hidden: true})).status, 403);
     await request("/api/remove-story",{id:story.id},200);
     assert.deepEqual(await (await mobile("my-stories","GET")).json(),[]);
     assert.equal(
