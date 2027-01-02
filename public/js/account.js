@@ -1,3 +1,4 @@
+import { shareButton } from "./share-story.js";
 import { storyBody, editButton } from "./story.js";
 import { $, api, catalog } from "./common.js";
 import { esc, path } from "./model.js";
@@ -44,7 +45,7 @@ async function load() {
       body.innerHTML = storyBody(row);
     }
     render();
-    details.append(summary, editButton(row, render), body);
+    details.append(summary, shareButton(row), editButton(row, render), body);
     $("personal").append(details);
   }
 }

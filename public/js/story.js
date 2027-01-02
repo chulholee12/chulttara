@@ -3,6 +3,9 @@ export const featuredStory = {
   id: "1798874508487-b23440f0-fa48-4870-9832-de313f652eb0",
   path: "/food/miryang-galbi/",
 };
+export function storyPath(id) {
+  return id === featuredStory.id ? featuredStory.path : `/posts/${id}/`;
+}
 export const boards = {travel:"철따라", food:"맛따라", rest:"길따라", market:"장따라"};
 export function currentBoard() {
   const slug = location.pathname.split("/")[1];

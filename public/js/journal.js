@@ -1,3 +1,4 @@
+import { shareButton } from "./share-story.js";
 import { $, api } from "./common.js";
 import { esc } from "./model.js";
 import { banners } from "./banners.js";
@@ -83,6 +84,7 @@ export function journal(account, current) {
       display.className = "story-reading";
       const actions = document.createElement("div");
       actions.className = "reader-actions";
+      actions.append(shareButton(row));
       content.replaceChildren(display, actions);
       function render() {
         display.innerHTML = `<div class="meta">${esc(row.region)} · ${storyDate(row)}</div><h2 id="storyTitle">${esc(row.title)}</h2>${storyBody(row)}`;

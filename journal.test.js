@@ -76,6 +76,19 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
     store.removeEntry(id, "member", false);
     assert.equal((await read()).status, 404);
   });
+  await t.test("일반 게시글 공유 링크는 로그인 없이 열리고 삭제 후 404를 반환한다", async () => {
+    const { storyPath } = await import("./public/js/story.js");
+    const id = "1798874508488-" + crypto.randomUUID();
+    const url = "https://chulttara.com" + storyPath(id);
+    store.saveEntry(id, "member", "제주", "산책", "바닷길", null);
+    const html = await (await mf.dispatchFetch(url, {})).text();
+    assert.ok(html.includes(`<meta property="og:url" content="${url}">`));
+    assert.match(html, /<h1>산책<\/h1><p>바닷길<\/p>/);
+    assert.match(html, /href="\/stories\/#stories"/);
+    assert.match(html, /id="articleShare"/);
+    store.removeEntry(id, "member", false);
+    assert.equal((await mf.dispatchFetch(url, {})).status, 404);
+  });
   const call = async (route, user, fields, status = 200) => {
     const headers = { origin: "http://localhost" };
     if (user) headers["test-user"] = user;

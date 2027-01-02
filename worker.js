@@ -1,7 +1,7 @@
 import { authenticate, localIdentity } from "./auth.js";
 import { DurableObject } from "cloudflare:workers";
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { featuredStory, storyBody, storyDate } from "./public/js/story.js";
+import { boards as boardLabels, featuredStory, storyPath, storyBody, storyDate } from "./public/js/story.js";
 import { esc, bannerDefaults, currentMonth, seasonOf, mergeCatalog, photoUrl, path } from "./public/js/model.js";
 import items from "./public/data/items.json";
 const boards = ["travel", "food", "rest", "market"];
@@ -265,12 +265,12 @@ export class Store extends DurableObject {
     );
     if (photo) return this.storage.put("banner-version:" + id, crypto.randomUUID());
   }
-  featuredArticle() {
+  article(id) {
     const [row] = this.sql.exec(
       `SELECT widths, id, region, title, content, photo IS NOT NULL AS photo,
         (SELECT COUNT(*) FROM story_images WHERE story = journal.id) AS images
        FROM journal LEFT JOIN story_layout ON story_layout.story = journal.id
-       WHERE id = ? AND owner IS NOT NULL`, featuredStory.id,
+       WHERE id = ? AND owner IS NOT NULL`, id,
     ).toArray();
     return row ? readLayout(row) : null;
   }
@@ -487,17 +487,23 @@ export default {
   },
 };
 
-async function articleResponse(req, env, url) {
-  const canonical = "https://chulttara.com" + featuredStory.path;
-  if (url.pathname !== featuredStory.path || url.origin === "http://chulttara.com")
+async function articleResponse(req, env, url, id = featuredStory.id) {
+  const path = storyPath(id);
+  const canonical = "https://chulttara.com" + path;
+  if (url.pathname !== path || url.origin === "http://chulttara.com")
     return Response.redirect(canonical, 301);
-  const row = await env.STORE.getByName("chulttara").featuredArticle();
+  const row = await env.STORE.getByName("chulttara").article(id);
   if (!row) return new Response("게시글을 찾을 수 없습니다.", { status: 404 });
   const text = (row.summary || row.content).replaceAll("\uFFFC", " ").replace(/\s+/g, " ").trim();
   const description = esc(Array.from(text).slice(0, 150).join(""));
   const title = esc(row.title);
-  const image = row.images || row.photo
-    ? "/api/image?id=" + row.id + (row.images ? "&amp;position=" + (row.coverIndex || 0) : "")
+  const board = id === featuredStory.id ? "food" : row.board;
+  const section = board === "rest" ? "stories" : board;
+  const label = board === "rest" ? "여행기" : boardLabels[board];
+  const cover = row.coverIndex || 0;
+  const position = cover === row.videoIndex ? (cover === 0 ? 1 : 0) : cover;
+  const image = row.images > position || row.photo
+    ? "/api/image?id=" + row.id + (row.images ? "&amp;position=" + position : "")
     : "/images/share.jpg";
   const published = new Date(Number(row.id.slice(0, 13))).toISOString();
   const html = `<!doctype html><html lang="ko"><head>
@@ -512,11 +518,13 @@ async function articleResponse(req, env, url) {
     <link rel="stylesheet" href="/css/style.css"></head><body>
     <header class="top"><nav class="wrap nav article-nav" aria-label="글 경로">
     <a class="brand" href="/"><span class="symbol"></span>철따라</a>
-    <a href="/food/">맛따라</a><a href="/food/?view=restaurants">맛집 찾기</a></nav></header>
+    <a href="/${section}/">${label}</a>${board === "food" ? '<a href="/food/?view=restaurants">맛집 찾기</a>' : ""}</nav></header>
     <main class="wrap journal article-page"><article class="story-reading">
     <div class="meta">${esc(row.region)} · <time datetime="${published}">${storyDate(row)}</time></div>
     <h1>${title}</h1>${storyBody(row)}</article>
-    <a class="outline" href="/food/#stories">맛따라 글 더 보기</a></main></body></html>`;
+    <div class="reader-actions"><span id="articleShare" data-id="${row.id}"></span>
+    <a class="outline" href="/${section}/#stories">${label} 글 더 보기</a></div></main>
+    <script type="module" src="/js/share-story.js"></script></body></html>`;
   return new Response(req.method === "HEAD" ? null : html, { headers: {
     "Content-Type": "text/html; charset=utf-8",
     "Cache-Control": "no-cache",
@@ -531,6 +539,8 @@ async function handle(req, env, fromApp) {
     const readOnly = req.method === "GET" || req.method === "HEAD";
     if (readOnly && [featuredStory.path, featuredStory.path.slice(0, -1)].includes(url.pathname))
       return articleResponse(req, env, url);
+    const post = /^\/posts\/(\d{13}-[a-f0-9-]{36})\/?$/.exec(url.pathname);
+    if (readOnly && post) return articleResponse(req, env, url, post[1]);
     const httpHome = readOnly && url.pathname === "/" && url.origin === "http://chulttara.com";
     if (httpHome) {
       url.protocol = "https:";
