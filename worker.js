@@ -5,7 +5,7 @@ import { bannerDefaults, currentMonth, seasonOf, mergeCatalog, photoUrl, path } 
 import items from "./public/data/items.json";
 const boards = ["travel", "food", "rest", "market"];
 function readLayout(row) {
-  row.board = "travel";
+  row.board = "rest";
   const layout = JSON.parse(row.widths ?? "[]");
   // Older posts stored only an array of widths.
   return Array.isArray(layout)
@@ -267,7 +267,7 @@ export class Store extends DurableObject {
   stories(user, admin, before, limit = 12, board = "") {
     return this.sql
       .exec(
-        "SELECT widths,id, region,title,content, (SELECT COUNT(*) FROM story_images WHERE story=journal.id) AS images, photo IS NOT NULL AS photo, owner=? AS editable, (owner=? OR ?) AS removable FROM journal LEFT JOIN story_layout ON story_layout.story=journal.id WHERE owner IS NOT NULL AND id < ? AND (? = '' OR COALESCE(json_extract(widths,'$.board'),'travel') = ?) ORDER BY id DESC LIMIT ?",
+        "SELECT widths,id, region,title,content, (SELECT COUNT(*) FROM story_images WHERE story=journal.id) AS images, photo IS NOT NULL AS photo, owner=? AS editable, (owner=? OR ?) AS removable FROM journal LEFT JOIN story_layout ON story_layout.story=journal.id WHERE owner IS NOT NULL AND id < ? AND (? = '' OR COALESCE(json_extract(widths,'$.board'),'rest') = ?) ORDER BY id DESC LIMIT ?",
         user,
         user,
         Number(admin),
@@ -797,7 +797,7 @@ async function handle(req, env, fromApp) {
             coverIndex >= Math.max(photos.length, 1)
           )
             return json({}, 400);
-          const board = field("board") || "travel";
+          const board = field("board") || "rest";
           if (!boards.includes(board)) return json({}, 400);
           const address = field("address");
           const mapUrl = field("mapUrl");

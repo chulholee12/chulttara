@@ -411,6 +411,14 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
   await call("stories", "member", post);
   const [row] = await (await call("stories")).json();
   assert.equal(row.title, post.title);
+  async function checkLegacyBoard() {
+    const rest = await (await call("stories?board=rest")).json();
+    const travel = await (await call("stories?board=travel")).json();
+    assert.ok(rest.some(item => item.id === row.id && item.board === "rest"));
+    assert.ok(!travel.some(item => item.id === row.id));
+  }
+  assert.equal(row.board, "rest");
+  await checkLegacyBoard();
   assert.ok(!row.removable && !row.owner && row.photo);
   const editStory = {
     id: row.id,
@@ -425,6 +433,7 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
     assert.ok(!(await (await call("stories", user)).json())[0].editable);
   }
   await call("stories", "member", editStory);
+  await checkLegacyBoard();
   const [updated] = await (await call("stories", "member")).json();
   assert.ok(updated.editable);
   assert.equal(updated.id, row.id);
