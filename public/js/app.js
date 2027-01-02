@@ -18,6 +18,21 @@ import { shop } from "./shop.js";
 if (location.pathname === "/" && /^\?ct_photo=\d+-[a-z0-9-]+$/.test(location.search))
   history.replaceState(history.state, "", "/" + location.hash);
 
+const restMenu = document.querySelector(".rest-menu");
+if (restMenu) {
+  const closeOutside = event => {
+    if (!restMenu.contains(event.target)) restMenu.open = false;
+  };
+  document.addEventListener("click", closeOutside);
+  document.addEventListener("focusin", closeOutside);
+  restMenu.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+      restMenu.open = false;
+      restMenu.querySelector("summary").focus();
+    }
+  });
+}
+
 const all = await catalog(),
   items = all.filter((i) => i.cat !== "산지"),
   ideas = await (await fetch("/data/seasons.json")).json();
@@ -46,8 +61,10 @@ if (account.display) {
   const settings = account.display;
   each(".navlinks a", (link) => {
     const label = settings[link.pathname.split("/")[1]];
-    if (!label) return;
-    link.textContent = label;
+    if (!label || ["제철 여행", "제철 먹거리", "산책과 휴식", "산지 이야기"].includes(label)) return;
+    if (link.pathname === "/rest/") {
+      document.querySelector(".rest-menu summary").textContent = label;
+    } else link.textContent = label;
     if (link.hasAttribute("aria-current"))
       document.querySelector(".category-intro h1").textContent = label;
   });

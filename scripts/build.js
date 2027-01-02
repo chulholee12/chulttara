@@ -13,27 +13,27 @@ const template = read("scripts/template.html", "utf8");
 const sections = [
   {
     url: "/travel/",
-    title: "제철 여행",
+    title: "철따라",
     category: "여행",
     description: "계절마다 가장 아름다운 전국 여행지를 찾아보세요.",
   },
   {
     url: "/food/",
-    title: "제철 먹거리",
+    title: "맛따라",
     category: "먹거리",
-    description: "제철 식재료와 산지에서 즐길 수 있는 먹거리를 만나보세요.",
+    description: "지역별 맛집을 지도에서 찾고 제철 먹거리와 시장을 둘러보세요.",
   },
   {
     url: "/rest/",
-    title: "산책과 휴식",
+    title: "길따라",
     category: "휴식",
     description: "천천히 걷고 쉬어 가기 좋은 계절별 산책 코스를 찾아보세요.",
   },
   {
     url: "/market/",
-    title: "산지 이야기",
+    title: "장따라",
     section: "market",
-    description: "제철 농산물과 생산지, 직송 상품을 만나보세요.",
+    description: "전통시장과 지역 특산물, 산지 직송 상품을 만나보세요.",
   },
   {
     url: "/stories/",
@@ -49,11 +49,14 @@ const home = {
 };
 for (const entry of [home, ...sections]) {
   const { url, title, description, category, section = "discover" } = entry;
+  const link = (page, label = page.title) =>
+    `<a href="${page.url}"${entry === page ? ' aria-current="page"' : ""}>${label}</a>`;
+  const stories = sections.find(page => page.section === "stories");
   const navigation = sections
-    .map(
-      (link) =>
-        `<a href="${link.url}"${url === link.url ? ' aria-current="page"' : ""}>${link.title}</a>`,
-    )
+    .filter(page => page !== stories)
+    .map(page => page.url === "/rest/"
+      ? `<details class="rest-menu"><summary>길따라</summary><div>${link(page, "산책과 휴식")}${link(stories)}</div></details>`
+      : link(page))
     .join("");
   const index = template
     .replace(
@@ -65,7 +68,7 @@ for (const entry of [home, ...sections]) {
       "<!--page-title-->",
       entry === home
         ? ""
-        : `<div class="category-intro"><a href="/">← 철따라 홈</a><h1>${title}</h1><p>${description}</p></div>`,
+        : `<div class="category-intro"><a href="/">← 철따라 홈</a>${entry === stories ? ' / <a href="/rest/">길따라</a> / 여행기' : ''}<h1>${title}</h1><p>${description}</p></div>`,
     )
     .replace(
       "<body>",

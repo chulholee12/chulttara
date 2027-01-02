@@ -1137,3 +1137,39 @@ iframe {
   margin-top: 0.5rem;
   border: 0;
 }
+
+.rest-menu {position:relative}
+.rest-menu summary {
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  gap:7px;
+  min-height:44px;
+  color:inherit;
+  list-style:none;
+  white-space:nowrap;
+}
+.rest-menu summary::-webkit-details-marker {display:none}
+.rest-menu summary::after {
+  content:"";
+  width:6px;
+  height:6px;
+  border:solid currentColor;
+  border-width:0 1.5px 1.5px 0;
+  transform:translateY(-2px) rotate(45deg);
+}
+.rest-menu[open] summary::after {transform:translateY(2px) rotate(225deg)}
+.rest-menu[open] summary, .rest-menu:has([aria-current]) summary {color:var(--green)}
+.rest-menu > div {
+  position:absolute;
+  left:50%;
+  transform:translateX(-50%);
+  min-width:148px;
+  padding:6px;
+  border:1px solid var(--line);
+  border-radius:14px;
+  background:white;
+  box-shadow:0 10px 26px #143e3021;
+}
+.rest-menu a:hover, .rest-menu a:focus-visible {background:#eff6ef;border-radius:9px}
+@media(max-width:767px){.rest-menu {flex:auto}}

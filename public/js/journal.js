@@ -12,11 +12,17 @@ import {
 
 export function journal(account, current) {
   const board = currentBoard();
+  const travelDiary = location.pathname.startsWith("/stories/");
   if (board) {
-    $("stories").querySelector("h2").textContent = boards[board] + " 게시판";
+    $("stories").querySelector("h2").textContent = board === "rest" ? "여행기" : boards[board] + " 게시판";
     const actions = document.createElement("div");
     actions.className = "row board-links";
     actions.innerHTML = '<a class="outline" href="#stories">게시글 보기</a>';
+    if (board === "rest") {
+      const link = actions.querySelector("a");
+      link.textContent = travelDiary ? "산책과 휴식" : "여행기 보기";
+      link.href = travelDiary ? "/rest/" : "/stories/";
+    }
     const write = document.createElement("a");
     write.className = "primary";
     write.href = account.user ? "#writer" : "/auth/";
@@ -31,13 +37,7 @@ export function journal(account, current) {
     more = $("moreStories");
   const reader = $("storyReader"),
     content = $("storyContent");
-  if (home) {
-    const link = document.createElement("a");
-    link.href = "/stories/";
-    link.className = "outline";
-    link.textContent = "여행기 전체 보기 →";
-    entries.after(link);
-  }
+  if (home) $("stories").querySelector("h2").textContent = "최근 게시글";
   if (account.user) {
     writer($("writer"), compress, () => {
       $("writer").querySelector("details").open = false;

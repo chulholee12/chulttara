@@ -1,6 +1,10 @@
 import { esc } from "./model.js";
 export const boards = {travel:"철따라", food:"맛따라", rest:"길따라", market:"장따라"};
-export const currentBoard = () => Object.hasOwn(boards, location.pathname.split("/")[1]) ? location.pathname.split("/")[1] : "";
+export function currentBoard() {
+  const slug = location.pathname.split("/")[1];
+  if (slug === "stories") return "rest";
+  return Object.hasOwn(boards, slug) ? slug : "";
+}
 // Consecutive photo markers form one strip. Text or a newline starts a new one.
 function storyParts(row) {
   const parts = [];
