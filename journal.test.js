@@ -94,7 +94,7 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
     if (user) headers["test-user"] = user;
     let body;
     if (
-      ["saved", "edit", "remove-story", "place-actions", "display"].includes(
+      ["comments", "remove-comment", "moderate-story", "saved", "edit", "remove-story", "place-actions", "display"].includes(
         route,
       )
     ) {
@@ -476,6 +476,42 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
   assert.equal(row.board, "rest");
   await checkLegacyBoard();
   assert.ok(!row.removable && !row.owner && row.photo);
+  await t.test("댓글 권한과 관리자 숨김·복구·삭제", async () => {
+    const id = row.id;
+    const draft = { id, message: "  잘 읽었습니다.  " };
+    const read = () => call("comments?id=" + id).then(r => r.json());
+    await call("comments", null, draft, 401);
+    await call("comments", "other", { id, message: " " }, 400);
+    await call("comments", "other", { id, message: "x".repeat(501) }, 400);
+    await call("comments", "other", { ...draft, id: "겨울" }, 404);
+    await call("comments", "other", draft, 201);
+    const [comment] = (await read()).rows;
+    assert.equal(comment.message, draft.message.trim());
+    assert.ok(!comment.owner && !comment.removable);
+    await call("remove-comment", "member", { id: comment.id }, 403);
+    await call("remove-comment", "other", { id: comment.id });
+    await call("comments", "other", draft, 201);
+    await call("remove-comment", "admin", { id: (await read()).rows[0].id });
+    assert.equal((await read()).rows.length, 0);
+    await call("comments", "member", draft, 201);
+    await call("moderate-story", "member", { id, hidden: true }, 403);
+    await call("moderate-story", "admin", { id, hidden: true });
+    assert.equal(store.article(id), null);
+    await call("image?id=" + id, null, null, 404);
+    await call("image?id=" + id, "admin");
+    await call("comments?id=" + id, "other", null, 404);
+    await call("comments", "member", draft, 404);
+    assert.ok(!(await (await call("stories?view=manage", "other")).json()).some(x => x.id === id));
+    assert.ok((await (await call("stories?view=manage", "admin")).json()).some(x => x.id === id && x.hidden));
+    await call("moderate-story", "admin", { id, hidden: false });
+    assert.ok(store.article(id));
+    assert.equal((await read()).rows.length, 1);
+    const another = Date.now() + "-" + crypto.randomUUID();
+    store.saveEntry(another, "member", "부산", "테스트", "글", null);
+    await call("comments", "member", { ...draft, id: another }, 201);
+    await call("remove-story", "admin", { id: another });
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM comments WHERE story=?").get(another).n, 0);
+  });
   const editStory = {
     id: row.id,
     layout: "inline",

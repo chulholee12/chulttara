@@ -1104,7 +1104,7 @@ iframe {
 .story-reading h2 {margin:8px 0 22px}
 .story-reading p {line-height:1.85}
 .reader-actions > button {margin-right:8px}
-.reader-actions > button[hidden], #storyContent:has(form) .story-reading, .reader-actions:has(form) > button {display:none}
+.reader-actions > button[hidden], #storyContent:has(.reader-actions form) :is(.story-reading,.comments), .reader-actions:has(form) > button {display:none}
 .reader-actions .journal {padding:0}
 .photo-controls button[aria-pressed=true] {background:var(--green);color:white}
 @media(max-width:680px){.reader-actions fieldset {padding:10px}}
@@ -1227,3 +1227,20 @@ iframe {
 @media(prefers-reduced-motion:reduce) {
   .hero-slide {transition:none}
 }
+
+.story-reading,#entries .card-open {
+  -webkit-user-select:none;
+  user-select:none;
+  -webkit-touch-callout:none;
+}
+:is(.story-reading,#entries .card-open) img {-webkit-user-drag:none}
+.comments,#moderation {margin-block:28px;border-top:1px solid #dce6e3;padding-top:16px}
+.comments form[hidden] {display:none}
+.comments textarea {display:block;width:100%;padding:12px;border:1px solid #b8cdca;border-radius:10px;font:inherit;resize:vertical;margin-bottom:8px}
+.comments article,#moderation details {padding:16px 0;border-bottom:1px solid #dce6e3;overflow-wrap:anywhere}
+.comments article p {white-space:pre-wrap;margin:8px 0}
+.comments .meta {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.comments .meta button {margin-left:auto;padding:6px 9px;font-size:13px}
+#moderation summary {cursor:pointer;font-weight:700}
+#moderation .row {margin:16px 0;flex-wrap:wrap}
+.comments [hidden],#moderation button[hidden] {display:none}

@@ -1,3 +1,4 @@
+import { comments } from "./comments.js";
 import { share } from "./common.js";
 import { storyPath } from "./story.js";
 
@@ -11,4 +12,17 @@ export function shareButton(row) {
 }
 
 const slot = document.getElementById("articleShare");
-if (slot) slot.replaceWith(shareButton({ id: slot.dataset.id }));
+if (slot) {
+  slot.parentElement.after(comments(slot.dataset.id));
+  slot.replaceWith(shareButton({ id: slot.dataset.id }));
+}
+
+// Keep editing, links and sharing available outside the reading area.
+for (const type of ["copy", "contextmenu", "dragstart"]) {
+  document.addEventListener(type, event => {
+    const target = type === "copy" ? document.getSelection()?.anchorNode?.parentElement : event.target;
+    if (event.target.closest("textarea,input,[contenteditable],a,button:not(.card-open)") ||
+        target?.closest("a,button:not(.card-open)")) return;
+    if (target?.closest(".story-reading,#entries .card-open")) event.preventDefault();
+  });
+}

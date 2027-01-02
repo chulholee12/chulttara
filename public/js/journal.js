@@ -1,3 +1,4 @@
+import { comments } from "./comments.js";
 import { shareButton } from "./share-story.js";
 import { $, api } from "./common.js";
 import { esc } from "./model.js";
@@ -55,8 +56,8 @@ export function journal(account, current) {
 
   function dismiss() {
     if (
-      content.querySelector("form") &&
-      !confirm("수정 중인 내용을 저장하지 않고 닫을까요?")
+      (content.querySelector(".reader-actions form") || content.querySelector(".comments textarea")?.value) &&
+      !confirm("작성 중인 내용을 저장하지 않고 닫을까요?")
     )
       return;
     reader.close();
@@ -85,7 +86,10 @@ export function journal(account, current) {
       const actions = document.createElement("div");
       actions.className = "reader-actions";
       actions.append(shareButton(row));
-      content.replaceChildren(display, actions);
+      content.replaceChildren(display, actions, comments(row.id, false, delta => {
+        row.commentCount = Math.max(0, (row.commentCount || 0) + delta);
+        open.innerHTML = storyCard(row);
+      }));
       function render() {
         display.innerHTML = `<div class="meta">${esc(row.region)} · ${storyDate(row)}</div><h2 id="storyTitle">${esc(row.title)}</h2>${storyBody(row)}`;
       }
@@ -110,7 +114,7 @@ export function journal(account, current) {
         button.className = "outline";
         button.textContent = "삭제";
         button.onclick = async () => {
-          if (!confirm("글과 첨부 파일을 삭제할까요?")) return;
+          if (!confirm("글과 댓글, 첨부 파일을 영구 삭제할까요?")) return;
           try {
             await api("remove-story", { id: row.id });
             reader.close();

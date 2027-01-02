@@ -77,7 +77,7 @@ export function storyCard(row) {
     row.photo || row.images
       ? `<img class="photo" loading="lazy" alt="" src="${url}${row.photo ? "" : "&amp;position=" + (row.coverIndex || 0)}">`
       : '<span class="photo story-placeholder" aria-hidden="true"><span class="symbol"></span>철따라 여행기</span>';
-  return `${cover}<div class="card-info"><div class="meta">${boards[row.board] || boards.rest} · ${esc(row.region)} · ${storyDate(row)}</div><h3>${esc(row.title)}</h3><p>${esc(excerpt)}</p></div>`;
+  return `${cover}<div class="card-info"><div class="meta">${boards[row.board] || boards.rest} · ${esc(row.region)} · ${storyDate(row)} · 댓글 ${row.commentCount || 0}</div><h3>${esc(row.title)}</h3><p>${esc(excerpt)}</p></div>`;
 }
 
 function storyLocation({ address, mapUrl }) {

@@ -41,7 +41,7 @@ async function load() {
     const summary = document.createElement("summary");
     const body = document.createElement("div");
     function render() {
-      summary.textContent = row.region + " · " + row.title;
+      summary.textContent = (row.hidden ? "[관리자 숨김] " : "") + row.region + " · " + row.title;
       body.innerHTML = storyBody(row);
     }
     render();

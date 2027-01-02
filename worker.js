@@ -53,6 +53,8 @@ export class Store extends DurableObject {
       "CREATE TABLE IF NOT EXISTS journal (id TEXT PRIMARY KEY, owner TEXT, region TEXT, title TEXT, content TEXT, photo BLOB)",
     );
     this.storage = ctx.storage;
+    this.sql.exec("CREATE TABLE IF NOT EXISTS hidden_stories (story TEXT PRIMARY KEY REFERENCES journal(id) ON DELETE CASCADE)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS comments (id INTEGER PRIMARY KEY AUTOINCREMENT, story TEXT NOT NULL REFERENCES journal(id) ON DELETE CASCADE, owner TEXT NOT NULL, nickname TEXT NOT NULL, message TEXT NOT NULL, created INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS comments_story ON comments(story,id)");
     this.sql.exec(
       "CREATE TABLE IF NOT EXISTS catalog_entries (id INTEGER PRIMARY KEY, data TEXT NOT NULL, photo BLOB)",
     );
@@ -279,23 +281,51 @@ export class Store extends DurableObject {
     if (photos.length) await this.storage.put("banner-version:" + id, crypto.randomUUID());
     return true;
   }
+  moderate(id, hidden) {
+    if (!this.sql.exec("SELECT id FROM journal WHERE id=? AND owner IS NOT NULL", id).toArray().length) return false;
+    if (hidden) this.sql.exec("INSERT OR IGNORE INTO hidden_stories VALUES(?)", id);
+    else this.sql.exec("DELETE FROM hidden_stories WHERE story=?", id);
+    return true;
+  }
+  canView(id, user, admin) {
+    return !!this.sql.exec(
+      "SELECT id FROM journal WHERE id=? AND owner IS NOT NULL AND (? OR owner=? OR id NOT IN (SELECT story FROM hidden_stories))",
+      id, Number(admin), user,
+    ).toArray().length;
+  }
+  comments(id, user, admin, before) {
+    if (!this.canView(id, user, admin)) return null;
+    return this.sql.exec(
+      "SELECT id,nickname,message,created,(owner=? OR ?) AS removable FROM comments WHERE story=? AND id<? ORDER BY id DESC LIMIT 30",
+      user, Number(admin), id, before,
+    ).toArray();
+  }
+  comment(id, user, nickname, message) {
+    if (!this.canView(id, null, false)) return false;
+    this.sql.exec("INSERT INTO comments(story,owner,nickname,message,created) VALUES(?,?,?,?,?)",
+      id, user, nickname, message, Date.now());
+    return true;
+  }
+  removeComment(id, user, admin) {
+    return this.sql.exec("DELETE FROM comments WHERE id=? AND (owner=? OR ?)", id, user, Number(admin)).rowsWritten;
+  }
   article(id) {
     const [row] = this.sql.exec(
       `SELECT widths, id, region, title, content, photo IS NOT NULL AS photo,
         (SELECT COUNT(*) FROM story_images WHERE story = journal.id) AS images
        FROM journal LEFT JOIN story_layout ON story_layout.story = journal.id
-       WHERE id = ? AND owner IS NOT NULL`, id,
+       WHERE id = ? AND owner IS NOT NULL AND id NOT IN (SELECT story FROM hidden_stories)`, id,
     ).toArray();
     return row ? readLayout(row) : null;
   }
-  stories(user, admin, before, limit = 12, board = "") {
+  stories(user, admin, before, limit = 12, board = "", manage = false) {
     return this.sql
       .exec(
-        "SELECT widths,id, region,title,content, (SELECT COUNT(*) FROM story_images WHERE story=journal.id) AS images, photo IS NOT NULL AS photo, owner=? AS editable, (owner=? OR ?) AS removable FROM journal LEFT JOIN story_layout ON story_layout.story=journal.id WHERE owner IS NOT NULL AND id < ? AND (? = '' OR COALESCE(json_extract(widths,'$.board'),'rest') = ?) ORDER BY id DESC LIMIT ?",
+        "SELECT widths,id, region,title,content, id IN (SELECT story FROM hidden_stories) AS hidden, (SELECT COUNT(*) FROM comments WHERE story=journal.id) AS commentCount, (SELECT COUNT(*) FROM story_images WHERE story=journal.id) AS images, photo IS NOT NULL AS photo, owner=? AS editable, (owner=? OR ?) AS removable FROM journal LEFT JOIN story_layout ON story_layout.story=journal.id WHERE owner IS NOT NULL AND id < ? AND (? OR id NOT IN (SELECT story FROM hidden_stories)) AND (? = '' OR COALESCE(json_extract(widths,'$.board'),'rest') = ?) ORDER BY id DESC LIMIT ?",
         user,
         user,
         Number(admin),
-        before,
+        before, Number(admin && manage),
         board, board,
         limit,
       )
@@ -305,7 +335,7 @@ export class Store extends DurableObject {
   myStories(user) {
     return this.sql
       .exec(
-        "SELECT widths,id,region,title,content, (SELECT COUNT(*) FROM story_images WHERE story=journal.id) AS images,photo IS NOT NULL AS photo FROM journal LEFT JOIN story_layout ON story_layout.story=journal.id WHERE owner=? ORDER BY id DESC LIMIT 30",
+        "SELECT widths,id,region,title,content,id IN (SELECT story FROM hidden_stories) AS hidden, (SELECT COUNT(*) FROM story_images WHERE story=journal.id) AS images,photo IS NOT NULL AS photo FROM journal LEFT JOIN story_layout ON story_layout.story=journal.id WHERE owner=? ORDER BY id DESC LIMIT 30",
         user,
       )
       .toArray()
@@ -352,7 +382,9 @@ export class Store extends DurableObject {
       return 200;
     });
   }
-  image(id, position) {
+  image(id, position, viewer) {
+    if (viewer && !viewer.admin && this.sql.exec("SELECT story FROM hidden_stories WHERE story=?", id).toArray().length &&
+        !this.canView(id, viewer.user, false)) return null;
     if (position != null)
       return this.sql
         .exec(
@@ -677,8 +709,15 @@ async function handle(req, env, fromApp) {
           before,
           url.searchParams.get("view") === "home" ? 4 : 12,
           url.searchParams.get("board") || "",
+          url.searchParams.get("view") === "manage",
         ),
       );
+    }
+    if (route === "comments" && req.method === "GET") {
+      const before = Number(url.searchParams.get("before") || Number.MAX_SAFE_INTEGER);
+      if (!Number.isSafeInteger(before)) return json({}, 400);
+      const rows = await db.comments(url.searchParams.get("id") || "", user || null, admin, before);
+      return rows ? json({ rows, signedIn: !!user }) : json({}, 404);
     }
     if (route === "image" || route === "place-photo") {
       const photo =
@@ -687,6 +726,7 @@ async function handle(req, env, fromApp) {
           : await db.image(
               url.searchParams.get("id") || "",
               url.searchParams.get("position"),
+              { user: user || null, admin },
             );
       return photo
         ? new Response(photo, {
@@ -974,6 +1014,21 @@ async function handle(req, env, fromApp) {
     )
       return json({}, 403);
     const body = await req.json().catch(() => null);
+    if (route === "moderate-story") {
+      if (!admin) return json({}, 403);
+      if (typeof body?.id !== "string" || typeof body.hidden !== "boolean") return json({}, 400);
+      return json({}, await db.moderate(body.id, body.hidden) ? 200 : 404);
+    }
+    if (route === "comments") {
+      const message = typeof body?.message === "string" && body.message.trim();
+      if (!message || message.length > 500 || typeof body.id !== "string") return json({}, 400);
+      const nickname = isAdmin ? "관리자" : local?.nickname || "회원";
+      return json({}, await db.comment(body.id, user, nickname, message) ? 201 : 404);
+    }
+    if (route === "remove-comment") {
+      if (!Number.isSafeInteger(body?.id)) return json({}, 400);
+      return json({}, await db.removeComment(body.id, user, admin) ? 200 : 403);
+    }
     if (
       route === "remove-story" &&
       typeof body?.id === "string" &&
