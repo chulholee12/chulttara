@@ -90,7 +90,7 @@ export async function authenticate(req, db, env, route, fromApp = false) {
   if (
     !sending &&
     (typeof password !== "string" ||
-      password.length < 12 ||
+      password.length < (route === "signin" ? 1 : 12) ||
       password.length > 128)
   )
     return respond("비밀번호는 12~128자로 입력하세요.");
@@ -188,7 +188,6 @@ export async function authenticate(req, db, env, route, fromApp = false) {
   const token = randomBytes(32).toString("hex");
   let user;
   if (admin) {
-    if (fromApp) return fail();
     if (
       !env.ADMIN_PASSWORD ||
       !timingSafeEqual(

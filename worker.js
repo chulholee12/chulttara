@@ -570,10 +570,10 @@ async function handle(req, env, fromApp) {
     const local = await localIdentity(req, db, env);
     const who = local || (await identity(req, env)),
       user = who?.sub,
-      admin = local ? local.admin : !!user && who.email === env.ADMIN_EMAIL;
-    // App requests never inherit administrative views or mutation rights.
-    if (fromApp && admin)
-      return json({ message: "관리자 계정은 홈페이지에서 이용해 주세요." }, 403);
+      isAdmin = local ? local.admin : !!user && who.email === env.ADMIN_EMAIL;
+    // The app opens /admin/ on the main origin with the same session cookie.
+    // Only disclose the role to the app. Keep privileged data and writes same-origin.
+    const admin = isAdmin && !fromApp;
     const home = admin ? "/admin/" : "/member/";
     if (/^\/(admin|member)\//.test(url.pathname)) {
       if (!user || url.pathname !== home)
@@ -854,7 +854,7 @@ async function handle(req, env, fromApp) {
       return json({
         display: await db.get("display"),
         user: !!user,
-        admin,
+        admin: isAdmin,
         enabled: true,
         email: who?.email,
         nickname: local?.nickname,

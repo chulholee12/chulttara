@@ -55,8 +55,10 @@ for (const entry of [home, ...sections]) {
   const navigation = sections
     .filter(page => page !== stories)
     .map(page => page.url === "/rest/"
-      ? `<details class="rest-menu"><summary>길따라</summary><div>${link(page, "산책과 휴식")}${link(stories)}</div></details>`
-      : link(page))
+      ? `<details class="category-menu"><summary>길따라</summary><div>${link(page, "산책과 휴식")}${link(stories)}</div></details>`
+      : page.url === "/food/"
+        ? `<details class="category-menu"><summary>맛따라</summary><div>${link(page, "사계절 추천")}<a href="/food/?view=restaurants">맛집</a></div></details>`
+        : link(page))
     .join("");
   const index = template
     .replace(

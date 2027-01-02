@@ -65,6 +65,7 @@ test("PC와 모바일의 공통 상단 메뉴는 독립된 카테고리 페이�
 test("길따라 하위 메뉴에서 산책과 휴식 및 여행기를 연다", () => {
   const html = readFileSync("public/index.html", "utf8");
   const menu = html.match(/<nav class="navlinks"[^>]*>(.*?)<\/nav>/)[1];
+  assert.ok(menu.includes('<summary>맛따라</summary><div><a href="/food/">사계절 추천</a><a href="/food/?view=restaurants">맛집</a></div>'));
   assert.match(menu, /<summary>길따라<\/summary><div><a href="\/rest\/">산책과 휴식<\/a><a href="\/stories\/">여행기<\/a><\/div>/);
-  assert.equal(menu.replace(/<div>.*?<\/div>/, "").replace(/<[^>]+>/g, ""), "철따라맛따라길따라장따라");
+  assert.equal(menu.replace(/<div>.*?<\/div>/g, "").replace(/<[^>]+>/g, ""), "철따라맛따라길따라장따라");
 });

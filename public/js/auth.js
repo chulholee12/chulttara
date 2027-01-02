@@ -34,6 +34,8 @@ function mode() {
     field.disabled = field.parentElement.hidden = hidden;
     field.required = !hidden;
   }
+  fields.password.minLength = route === "signin" ? 1 : 12;
+  fields.password.placeholder = route === "signin" ? "비밀번호 입력" : fields.password.minLength + "~128자";
   fields.password.autocomplete =
     token || signup ? "new-password" : "current-password";
   fields.password.value = fields.confirm.value = "";

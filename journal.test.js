@@ -553,7 +553,7 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
   );
   await t.test("사이트 계정 가입, 권한 분리, 로그아웃", async () => {
     env.ADMIN_EMAIL = "admin@example.com";
-    env.ADMIN_PASSWORD = "test password for admin";
+    env.ADMIN_PASSWORD = "test-admin";
     const email = "member@example.com",
       password = "test user password";
     let cookie = "";
@@ -678,6 +678,17 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
     cookie = fresh.headers.get("set-cookie").split(";")[0];
     await request("/api/logout", {}, 200);
     await request("/api/my-stories", null, 401);
+    const credentials = { email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD };
+    assert.equal((await mobile("signin", "POST", { ...credentials, password })).status, 401);
+    const appLogin = await mobile("signin", "POST", credentials);
+    assert.equal(appLogin.status, 200);
+    cookie = appLogin.headers.get("set-cookie").split(";")[0];
+    assert.equal((await (await mobile("session", "GET")).json()).admin, true);
+    env.ASSETS = { fetch: (req) => new Response(new URL(req.url).pathname) };
+    assert.equal(await (await request("/admin/", null, 200)).text(), "/admin/");
+    assert.equal((await mobile("display", "POST", {})).status, 403);
+    assert.equal((await mobile("logout", "POST", {})).status, 200);
+    await request("/admin/", null, 302);
     const adminLogin = await request(
       "/api/signin",
       { email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD },
@@ -699,7 +710,7 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
   });
 });
 
-test("일반 회원과 관리자 로그인 후 메인 페이지로 이동", async (t) => {
+test("관리자는 로그인 후 관리 화면으로 이동", async (t) => {
   const { signIn } = await import("./public/js/common.js");
   const destinations = [];
   const oldLocation = globalThis.location;
@@ -715,7 +726,7 @@ test("일반 회원과 관리자 로그인 후 메인 페이지로 이동", asyn
   await signIn("member@example.com", "test password");
   admin = true;
   await signIn("admin@example.com", "test password");
-  assert.deepEqual(destinations, ["/", "/"]);
+  assert.deepEqual(destinations, ["/", "/admin/"]);
 });
 
 test("연속된 여행 사진은 한 줄로 묶고 줄바꿈과 사진별 너비를 유지한다", async () => {

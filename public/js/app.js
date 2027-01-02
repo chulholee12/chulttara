@@ -18,17 +18,16 @@ import { shop } from "./shop.js";
 if (location.pathname === "/" && /^\?ct_photo=\d+-[a-z0-9-]+$/.test(location.search))
   history.replaceState(history.state, "", "/" + location.hash);
 
-const restMenu = document.querySelector(".rest-menu");
-if (restMenu) {
+for (const menu of document.querySelectorAll(".category-menu")) {
   const closeOutside = event => {
-    if (!restMenu.contains(event.target)) restMenu.open = false;
+    if (!menu.contains(event.target)) menu.open = false;
   };
   document.addEventListener("click", closeOutside);
   document.addEventListener("focusin", closeOutside);
-  restMenu.addEventListener("keydown", event => {
+  menu.addEventListener("keydown", event => {
     if (event.key === "Escape") {
-      restMenu.open = false;
-      restMenu.querySelector("summary").focus();
+      menu.open = false;
+      menu.querySelector("summary").focus();
     }
   });
 }
@@ -62,8 +61,8 @@ if (account.display) {
   each(".navlinks a", (link) => {
     const label = settings[link.pathname.split("/")[1]];
     if (!label || ["제철 여행", "제철 먹거리", "산책과 휴식", "산지 이야기"].includes(label)) return;
-    if (link.pathname === "/rest/") {
-      document.querySelector(".rest-menu summary").textContent = label;
+    if (link.pathname === "/rest/" || link.pathname === "/food/") {
+      link.closest("details").querySelector("summary").textContent = label;
     } else link.textContent = label;
     if (link.hasAttribute("aria-current"))
       document.querySelector(".category-intro h1").textContent = label;
@@ -140,9 +139,58 @@ document.addEventListener("click", (e) => {
   if (item && actionsFor(item).share)
     share(button, location.origin + path(item));
 });
+const section = location.pathname.split("/")[1];
+const intro = document.querySelector(".category-intro");
+const restaurants = section === "food" && new URLSearchParams(location.search).get("view") === "restaurants";
+if (intro && section === "food") {
+  const tabs = document.createElement("nav");
+  tabs.className = "food-tabs";
+  tabs.setAttribute("aria-label", "맛따라 하위 메뉴");
+  tabs.innerHTML = '<a href="/food/">사계절 추천</a><a href="/food/?view=restaurants">맛집</a>';
+  tabs.children[Number(restaurants)].setAttribute("aria-current", "page");
+  intro.append(tabs);
+  intro.querySelector("p").textContent = restaurants
+    ? "지역과 음식 이름을 입력해 주변 맛집을 지도에서 찾아보세요."
+    : "봄부터 겨울까지, 계절을 선택해 제철 먹거리를 만나보세요.";
+  if (restaurants) {
+    document.querySelector(".seasonbar").hidden = true;
+    $("discover").hidden = true;
+    document.querySelector('.navlinks a[href="/food/"]').removeAttribute("aria-current");
+    document.querySelector('.navlinks a[href="/food/?view=restaurants"]').setAttribute("aria-current", "page");
+  }
+}
+if (intro && restaurants) {
+  const row = document.createElement("div");
+  row.className = "row";
+  const link = document.createElement("a");
+  link.className = "outline";
+  const region = document.createElement("select");
+  region.setAttribute("aria-label", "지도 검색 지역");
+  region.add(new Option("지역 선택", ""));
+  for (const area of "서울 부산 대구 인천 광주 대전 울산 세종 경기 강원 충북 충남 전북 전남 경북 경남 제주".split(" "))
+    region.add(new Option(area, area));
+  const keyword = document.createElement("input");
+  keyword.type = "search";
+  keyword.placeholder = "예: 강릉 초당순두부";
+  keyword.setAttribute("aria-label", "시군구 또는 음식");
+  const update = () => {
+    const term = "맛집";
+    const query = [region.value, keyword.value.trim(), term].filter(Boolean).join(" ");
+    link.href = "https://map.naver.com/p/search/" + encodeURIComponent(query);
+    link.textContent = "네이버 지도에서 " + term + " 찾기 ↗";
+  };
+  link.target = "_blank";
+  link.rel = "noopener";
+  region.onchange = keyword.oninput = update;
+  keyword.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) link.click(); };
+  update();
+  row.append(region, keyword);
+  row.append(link);
+  intro.append(row);
+}
 if ($("shop")) shop(all, account);
 if ($("stories")) journal(account, seasonOf(current));
-if ($("discover")) discover();
+if ($("discover") && !restaurants) discover();
 if (/^#place-\d+$/.test(location.hash))
   $(location.hash.slice(1))?.scrollIntoView();
 
