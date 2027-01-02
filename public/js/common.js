@@ -1,3 +1,5 @@
+import { mergeCatalog } from "./model.js";
+
 export const $ = (id) => document.getElementById(id);
 export async function api(route, data) {
   const r = await fetch(
@@ -19,11 +21,7 @@ export async function catalog(strict = false) {
     strict ? api("edits") : api("edits").catch(() => ({})),
     strict ? api("places") : api("places").catch(() => []),
   ]);
-  return [...places, ...items].map((i) => ({
-    ...i,
-    ...edits[i.id],
-    originalCategory: i.cat,
-  }));
+  return mergeCatalog(items, places, edits);
 }
 export async function share(button, url) {
   try {

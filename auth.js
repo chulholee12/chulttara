@@ -30,7 +30,7 @@ export async function localIdentity(req, db, env) {
     return null;
   return session;
 }
-export async function authenticate(req, db, env, route) {
+export async function authenticate(req, db, env, route, fromApp = false) {
   const respond = (message, status = 400, cookie) =>
     Response.json(
       { message },
@@ -44,7 +44,7 @@ export async function authenticate(req, db, env, route) {
     );
   if (
     req.method !== "POST" ||
-    req.headers.get("Origin") !== new URL(req.url).origin ||
+    (!fromApp && req.headers.get("Origin") !== new URL(req.url).origin) ||
     req.headers.get("Content-Type") !== "application/json"
   )
     return respond("허용되지 않은 요청입니다.", 403);
@@ -188,6 +188,7 @@ export async function authenticate(req, db, env, route) {
   const token = randomBytes(32).toString("hex");
   let user;
   if (admin) {
+    if (fromApp) return fail();
     if (
       !env.ADMIN_PASSWORD ||
       !timingSafeEqual(

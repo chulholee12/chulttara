@@ -1,7 +1,7 @@
 import { authenticate, localIdentity } from "./auth.js";
 import { DurableObject } from "cloudflare:workers";
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { bannerDefaults, currentMonth, seasonOf } from "./public/js/model.js";
+import { bannerDefaults, currentMonth, seasonOf, mergeCatalog, photoUrl, path } from "./public/js/model.js";
 import items from "./public/data/items.json";
 function readLayout(row) {
   const layout = JSON.parse(row.widths ?? "[]");
@@ -92,6 +92,14 @@ export class Store extends DurableObject {
         photo: !!photo,
         custom: true,
       }));
+  }
+  async updateSaved(user, id, selected) {
+    const key = "saved:" + user;
+    const saved = new Set((await this.storage.get(key)) || []);
+    if (selected) saved.add(id);
+    else saved.delete(id);
+    await this.storage.put(key, [...saved]);
+    return [...saved];
   }
   placeIds() {
     return this.sql
@@ -437,8 +445,36 @@ async function stripe(env, path, body) {
   if (!response.ok) throw Error("Checkout unavailable");
   return response.json();
 }
+const appOrigin = "https://app.chulttara.com";
+const appRoutes = {
+  GET: new Set(["session", "stories", "my-stories", "orders"]),
+  POST: new Set(["signin", "signup", "forgot", "logout", "saved", "stories", "remove-story", "checkout"]),
+};
+
 export default {
   async fetch(req, env) {
+    const url = new URL(req.url);
+    if (url.origin !== "https://chulttara.com" ||
+        req.headers.get("Origin") !== appOrigin || !url.pathname.startsWith("/api/"))
+      return handle(req, env, false);
+
+    const preflight = req.method === "OPTIONS";
+    const method = preflight ? req.headers.get("Access-Control-Request-Method") : req.method;
+    if (!Object.hasOwn(appRoutes, method) || !appRoutes[method].has(url.pathname.slice(5)))
+      return json({}, 403);
+    const response = preflight ? new Response(null, { status: 204 }) : await handle(req, env, true);
+    response.headers.set("Access-Control-Allow-Origin", appOrigin);
+    response.headers.set("Access-Control-Allow-Credentials", "true");
+    response.headers.append("Vary", "Origin");
+    if (preflight) {
+      response.headers.set("Access-Control-Allow-Methods", method);
+      response.headers.set("Access-Control-Allow-Headers", "Content-Type");
+    }
+    return response;
+  },
+};
+
+async function handle(req, env, fromApp) {
     const url = new URL(req.url),
       route = url.pathname.slice(5);
     const readOnly = req.method === "GET" || req.method === "HEAD";
@@ -492,6 +528,34 @@ export default {
     )
       return env.ASSETS.fetch(req);
     const db = env.STORE.getByName("chulttara");
+    if (route === "v1/content") {
+      if (req.method !== "GET")
+        return new Response(null, { status: 405, headers: { Allow: "GET" } });
+      const [places, edits, banners] = await Promise.all([
+        db.places(),
+        db.catalogEdits(),
+        db.banners(),
+      ]);
+      const absolute = (href) => new URL(href, url.origin).href;
+      const season = seasonOf(currentMonth());
+      const banner = banners.find((row) => row.id === season);
+      return json({
+        season,
+        banner: {
+          copy: banner?.copy ?? null,
+          imageUrl: absolute(
+            banner?.photo
+              ? "/api/image?id=" + encodeURIComponent(season)
+              : "/images/" + bannerDefaults[season] + ".webp",
+          ),
+        },
+        items: mergeCatalog(items, places, edits).map((item) => ({
+          ...item,
+          imageUrl: absolute(photoUrl(item)),
+          detailUrl: absolute(path(item)),
+        })),
+      });
+    }
     if (route === "places" && req.method === "GET")
       return json(await db.places());
     if (route === "edits") return json(await db.catalogEdits());
@@ -499,11 +563,14 @@ export default {
       url.pathname.startsWith("/api/") &&
       ["signup", "forgot", "reset", "signin", "logout"].includes(route)
     )
-      return authenticate(req, db, env, route);
+      return authenticate(req, db, env, route, fromApp);
     const local = await localIdentity(req, db, env);
     const who = local || (await identity(req, env)),
       user = who?.sub,
       admin = local ? local.admin : !!user && who.email === env.ADMIN_EMAIL;
+    // App requests never inherit administrative views or mutation rights.
+    if (fromApp && admin)
+      return json({ message: "관리자 계정은 홈페이지에서 이용해 주세요." }, 403);
     const home = admin ? "/admin/" : "/member/";
     if (/^\/(admin|member)\//.test(url.pathname)) {
       if (!user || url.pathname !== home)
@@ -556,7 +623,7 @@ export default {
         !user ||
         (route !== "stories" && !admin) ||
         req.method !== "POST" ||
-        req.headers.get("Origin") !== url.origin
+        (!fromApp && req.headers.get("Origin") !== url.origin)
       )
         return json({}, 403);
       if (!(
@@ -801,7 +868,7 @@ export default {
     }
     if (
       req.method !== "POST" ||
-      req.headers.get("Origin") !== url.origin ||
+      (!fromApp && req.headers.get("Origin") !== url.origin) ||
       req.headers.get("Content-Type") !== "application/json"
     )
       return json({}, 403);
@@ -834,6 +901,8 @@ export default {
       : [];
     const valid = (id) =>
       items.some((i) => i.id === id) || additions.includes(id);
+    if (route === "saved" && valid(body?.id) && typeof body.selected === "boolean")
+      return json({ saved: await db.updateSaved(user, body.id, body.selected) });
     if (route === "place-actions") {
       const actions = validateActions(body?.actions);
       if (!valid(body?.id) || !actions) return json({}, 400);
@@ -919,5 +988,4 @@ export default {
       return json({ url: s.url });
     } else return json({}, 400);
     return json({ ok: true });
-  },
-};
+}

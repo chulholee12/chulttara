@@ -283,11 +283,19 @@ function discover() {
         saved = state.saved;
       saved.has(id) ? saved.delete(id) : saved.add(id);
       const ids = [...saved];
-      if (account.user)
+      if (account.user) {
+        const selected = saved.has(id);
         pending = pending
-          .then(() => api("saved", ids))
-          .catch(() => alert("계정에 저장하지 못했습니다."));
-      else
+          .then(() => api("saved", { id, selected }))
+          .catch(() => {
+            if (saved.has(id) === selected) {
+              if (selected) saved.delete(id);
+              else saved.add(id);
+              render();
+            }
+            alert("계정에 저장하지 못했습니다. 새로고침해 주세요.");
+          });
+      } else
         try {
           localStorage.setItem(key, JSON.stringify(ids));
         } catch {

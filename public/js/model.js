@@ -129,3 +129,11 @@ export function info(i, includeLinks = true) {
     `<p class="notice">${i.modified ? "" : "장소 자료 확인 2026.12.27 · "}${i.photo ? "" : "사진은 AI 생성 예시입니다. "}이용 시간, 요금, 교통과 주차는 출발 전 안내 페이지에서 확인하세요.</p>${i.cat === "먹거리" && (!i.modified || i.originalCategory === "먹거리") ? '<a class="outline" href="/market/?product=' + i.id + '">산지 이야기 보기 →</a>' : ""}`
   );
 }
+
+export function mergeCatalog(items, places, edits) {
+  return [...places, ...items].map((i) => ({
+    ...i,
+    ...edits[i.id],
+    originalCategory: i.cat,
+  }));
+}

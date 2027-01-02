@@ -149,6 +149,15 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
         (await (await call("edits")).json())[id].detail,
         "제주 수정",
       );
+      const content = await (await call("v1/content")).json();
+      const place = content.items.find((item) => item.id === id);
+      assert.equal(place.detail, "제주 수정");
+      assert.equal(place.detailUrl, "http://localhost/guide/?id=" + id);
+      assert.equal(place.imageUrl, "http://localhost/api/place-photo?id=" + id);
+      assert.ok(content.items.some((item) => item.id === 1));
+      assert.match(content.banner.imageUrl, /^http:\/\/localhost\//);
+      assert.deepEqual(await (await call("v1/content", "member")).json(), content);
+      await call("v1/content", "admin", {}, 405);
       for (const cat of ["휴식", "먹거리", "산지"])
         await call(
           "places",
@@ -589,6 +598,35 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
     await request("/api/signin", { email, password: env.ADMIN_PASSWORD }, 401);
     const login = await request("/api/signin", { email, password }, 200);
     cookie = login.headers.get("set-cookie").split(";")[0];
+    const origin = "https://app.chulttara.com";
+    const mobile = (route, method, body, extra = {}) =>
+      mf.dispatchFetch("https://chulttara.com/api/" + route, {
+        method, headers: { origin, cookie, "content-type": "application/json", ...extra },
+        body: body && JSON.stringify(body),
+      });
+    const pre = await mobile("saved", "OPTIONS", null, {"Access-Control-Request-Method":"POST"});
+    assert.equal(pre.status, 204);
+    assert.equal(pre.headers.get("Access-Control-Allow-Origin"), origin);
+    assert.equal(pre.headers.get("Access-Control-Allow-Credentials"), "true");
+    assert.equal((await mobile("display", "POST", {})).status, 403);
+    assert.equal((await mobile("saved", "POST", [1], {origin:"https://other.chulttara.com"})).status, 403);
+    assert.equal((await mobile("session","GET")).headers.get("Access-Control-Allow-Origin"), origin);
+    assert.equal((await mobile("saved","POST",{id:1,selected:true})).status,200);
+    await request("/api/saved", {id:2,selected:true}, 200);
+    assert.deepEqual((await (await mobile("session","GET")).json()).saved,[1,2]);
+    const form = new FormData();
+    form.set("title","앱에서 쓴 글");
+    form.set("region","서울");
+    form.set("content","웹과 공유");
+    form.set("layout","inline");
+    const post = await mf.dispatchFetch("https://chulttara.com/api/stories",{
+      method:"POST",headers:{origin,cookie},body:form
+    });
+    assert.equal(post.status,200);
+    const [story] = await (await request("/api/my-stories",null,200)).json();
+    assert.equal(story.title,"앱에서 쓴 글");
+    await request("/api/remove-story",{id:story.id},200);
+    assert.deepEqual(await (await mobile("my-stories","GET")).json(),[]);
     assert.equal(
       (await request("/login/", null, 302)).headers.get("location"),
       "http://localhost/",
