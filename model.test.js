@@ -58,6 +58,6 @@ test("PC와 모바일의 공통 상단 메뉴는 독립된 카테고리 페이�
     assert.ok(!html.includes('class="hero"'));
     assert.equal(html.includes('id="discover"'), Boolean(category));
     assert.equal(html.includes('id="shop"'), slug === "market");
-    assert.equal(html.includes('id="stories"'), slug === "stories");
+    for (const id of ["stories","writer","storyReader"]) assert.equal(html.split('id="' + id + '"').length, 2);
   }
 });

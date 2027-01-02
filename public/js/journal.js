@@ -2,7 +2,7 @@ import { $, api } from "./common.js";
 import { esc } from "./model.js";
 import { banners } from "./banners.js";
 import {
-  storyDate,
+  boards, currentBoard, storyDate,
   storyCard,
   storyBody,
   writer,
@@ -11,6 +11,20 @@ import {
 } from "./story.js";
 
 export function journal(account, current) {
+  const board = currentBoard();
+  if (board) {
+    $("stories").querySelector("h2").textContent = boards[board] + " 게시판";
+    const actions = document.createElement("div");
+    actions.className = "row board-links";
+    actions.innerHTML = '<a class="outline" href="#stories">게시글 보기</a>';
+    const write = document.createElement("a");
+    write.className = "primary";
+    write.href = account.user ? "#writer" : "/auth/";
+    write.textContent = account.user ? "글쓰기" : "로그인하고 글쓰기";
+    if (account.user) write.onclick = () => { $("writer").querySelector("details").open = true; };
+    actions.append(write);
+    document.querySelector(".category-intro").append(actions);
+  }
   const home = !!$("covers");
   if (home) banners(false, current, compress);
   const entries = $("entries"),
@@ -35,7 +49,7 @@ export function journal(account, current) {
     }
   } else
     $("writer").innerHTML = account.enabled
-      ? '<a href="/auth/">로그인하고 여행기 쓰기 →</a>'
+      ? '<a href="/auth/">로그인하고 글쓰기 →</a>'
       : "로그인 서비스 설정 후 여행기를 쓸 수 있습니다.";
 
   function dismiss() {
@@ -87,7 +101,7 @@ export function journal(account, current) {
         button.className = "outline";
         button.textContent = "삭제";
         button.onclick = async () => {
-          if (!confirm("글과 첨부 사진을 삭제할까요?")) return;
+          if (!confirm("글과 첨부 파일을 삭제할까요?")) return;
           try {
             await api("remove-story", { id: row.id });
             reader.close();
@@ -113,13 +127,13 @@ export function journal(account, current) {
       const rows = await api(
         home
           ? "stories?view=home"
-          : "stories?before=" + encodeURIComponent(before),
+          : "stories?board=" + board + "&before=" + encodeURIComponent(before),
       );
       if (request !== version) return;
       if (!before) entries.replaceChildren();
       for (const row of rows) entries.append(card(row));
       if (!entries.children.length)
-        entries.textContent = "첫 여행 이야기를 남겨 보세요.";
+        entries.textContent = "첫 게시글을 남겨 보세요.";
       cursor = rows.at(-1)?.id;
       more.hidden = home || rows.length < 12;
     } catch {

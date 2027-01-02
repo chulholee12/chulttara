@@ -1109,3 +1109,31 @@ iframe {
 .photo-controls button[aria-pressed=true] {background:var(--green);color:white}
 @media(max-width:680px){.reader-actions fieldset {padding:10px}}
 .seasonbar[hidden], #stories[hidden], #market[hidden] {display:none}
+
+.category-intro .row {display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:16px}
+.journal select[name=board] {display:block;width:100%;padding:12px;margin:6px 0 16px;background:white;border:1px solid #ccd9ce;border-radius:10px;font:inherit}
+.journal input[hidden] {display:none}
+.category-intro .board-links .primary {color:white}
+#writer {scroll-margin-top:125px}
+#writer summary {color:var(--green);padding-block:12px}
+
+.story-location {
+  margin-block: 1.5rem;
+  padding: 1rem;
+  border: 1px solid #8885;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.story-location details {
+  margin-block: 0.75rem;
+}
+.story-location summary {
+  cursor: pointer;
+}
+.story-location iframe {
+  display: block;
+  width: 100%;
+  height: 280px;
+  margin-top: 0.5rem;
+  border: 0;
+}

@@ -58,7 +58,7 @@ for (const entry of [home, ...sections]) {
   const index = template
     .replace(
       /<!--(home|discover|stories|market)-->([\s\S]*?)<!--end-->/g,
-      (_, key, html) => (entry === home || key === section ? html : ""),
+      (_, key, html) => (entry === home || key === section || key === "stories" ? html : ""),
     )
     .replaceAll("<!--navigation-->", navigation)
     .replace(

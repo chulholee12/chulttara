@@ -3,7 +3,9 @@ import { DurableObject } from "cloudflare:workers";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { bannerDefaults, currentMonth, seasonOf, mergeCatalog, photoUrl, path } from "./public/js/model.js";
 import items from "./public/data/items.json";
+const boards = ["travel", "food", "rest", "market"];
 function readLayout(row) {
+  row.board = "travel";
   const layout = JSON.parse(row.widths ?? "[]");
   // Older posts stored only an array of widths.
   return Array.isArray(layout)
@@ -262,14 +264,15 @@ export class Store extends DurableObject {
     );
     if (photo) return this.storage.put("banner-version:" + id, crypto.randomUUID());
   }
-  stories(user, admin, before, limit = 12) {
+  stories(user, admin, before, limit = 12, board = "") {
     return this.sql
       .exec(
-        "SELECT widths,id, region,title,content, (SELECT COUNT(*) FROM story_images WHERE story=journal.id) AS images, photo IS NOT NULL AS photo, owner=? AS editable, (owner=? OR ?) AS removable FROM journal LEFT JOIN story_layout ON story_layout.story=journal.id WHERE owner IS NOT NULL AND id < ? ORDER BY id DESC LIMIT ?",
+        "SELECT widths,id, region,title,content, (SELECT COUNT(*) FROM story_images WHERE story=journal.id) AS images, photo IS NOT NULL AS photo, owner=? AS editable, (owner=? OR ?) AS removable FROM journal LEFT JOIN story_layout ON story_layout.story=journal.id WHERE owner IS NOT NULL AND id < ? AND (? = '' OR COALESCE(json_extract(widths,'$.board'),'travel') = ?) ORDER BY id DESC LIMIT ?",
         user,
         user,
         Number(admin),
         before,
+        board, board,
         limit,
       )
       .toArray()
@@ -596,6 +599,7 @@ async function handle(req, env, fromApp) {
           admin,
           before,
           url.searchParams.get("view") === "home" ? 4 : 12,
+          url.searchParams.get("board") || "",
         ),
       );
     }
@@ -793,7 +797,17 @@ async function handle(req, env, fromApp) {
             coverIndex >= Math.max(photos.length, 1)
           )
             return json({}, 400);
-          const layout = { widths, positions, summary, coverIndex };
+          const board = field("board") || "travel";
+          if (!boards.includes(board)) return json({}, 400);
+          const address = field("address");
+          const mapUrl = field("mapUrl");
+          if (address.length > 200 || mapUrl.length > 2048) return json({}, 400);
+          if (mapUrl) {
+            const url = URL.parse(mapUrl);
+            if (!url || url.protocol !== "https:" || url.username || url.password)
+              return json({}, 400);
+          }
+          const layout = { widths, positions, summary, coverIndex, board, address, mapUrl };
           const status = await db.saveStory(
             storyId,
             user,

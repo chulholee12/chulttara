@@ -388,6 +388,24 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
       );
     },
   );
+  await t.test("카테고리별 주소와 지도 링크", async () => {
+    const { storyBody } = await import("./public/js/story.js");
+    for (const board of ["travel", "food", "rest", "market"]) {
+      const draft = { layout: "inline", board, region: "강릉", title: "산책", content: "바다", address: "강릉 <해변>" };
+      await call("stories", "member", { ...draft, mapUrl: "javascript:alert(1)" }, 400);
+      await call("stories", "member", draft);
+      const [row] = await (await call("stories?board=" + board, "member")).json();
+      assert.equal(row.board, board);
+      assert.match(storyBody(row), /강릉 &lt;해변&gt;/);
+      assert.ok(storyBody(row).includes(encodeURIComponent(draft.address)));
+      const mapUrl = "https://naver.me/example";
+      const edit = { ...draft, id: row.id, address: "", mapUrl };
+      const updated = await (await call("stories", "member", edit)).json();
+      assert.equal(updated.address, "");
+      assert.ok(storyBody(updated).includes(mapUrl));
+      await call("remove-story", "member", { id: row.id });
+    }
+  });
   const post = { region: "강릉", title: "바다", content: "산책", photo };
   await call("stories", null, post, 403);
   await call("stories", "member", post);

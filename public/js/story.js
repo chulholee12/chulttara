@@ -1,4 +1,6 @@
 import { esc } from "./model.js";
+export const boards = {travel:"철따라", food:"맛따라", rest:"길따라", market:"장따라"};
+export const currentBoard = () => Object.hasOwn(boards, location.pathname.split("/")[1]) ? location.pathname.split("/")[1] : "";
 // Consecutive photo markers form one strip. Text or a newline starts a new one.
 function storyParts(row) {
   const parts = [];
@@ -64,7 +66,20 @@ export function storyCard(row) {
     row.photo || row.images
       ? `<img class="photo" loading="lazy" alt="" src="${url}${row.photo ? "" : "&amp;position=" + (row.coverIndex || 0)}">`
       : '<span class="photo story-placeholder" aria-hidden="true"><span class="symbol"></span>철따라 여행기</span>';
-  return `${cover}<div class="card-info"><div class="meta">${esc(row.region)} · ${storyDate(row)}</div><h3>${esc(row.title)}</h3><p>${esc(excerpt)}</p></div>`;
+  return `${cover}<div class="card-info"><div class="meta">${boards[row.board] || boards.travel} · ${esc(row.region)} · ${storyDate(row)}</div><h3>${esc(row.title)}</h3><p>${esc(excerpt)}</p></div>`;
+}
+
+function storyLocation({ address, mapUrl }) {
+  if (!address && !mapUrl) return "";
+  const query = encodeURIComponent(address || "");
+  const link = mapUrl || "https://map.naver.com/p/search/" + query;
+  return `<section class="story-location">
+    ${address ? `<strong>${esc(address)}</strong>
+      <details><summary>지도 보기</summary>
+        <iframe loading="lazy" title="주소 검색 지도" src="https://www.google.com/maps?q=${query}&amp;output=embed"></iframe>
+      </details>` : ""}
+    <a href="${esc(link)}" target="_blank" rel="noopener noreferrer">${mapUrl ? "공유 지도 열기" : "네이버 지도에서 길찾기"} ↗</a>
+  </section>`;
 }
 
 export function storyBody(row) {
@@ -83,7 +98,7 @@ export function storyBody(row) {
       });
       return '<span class="photo-strip">' + images.join("") + "</span>";
     })
-    .join("");
+    .join("") + storyLocation(row);
 }
 
 export async function compress(file) {
@@ -140,8 +155,12 @@ export function editButton(row, refresh) {
 }
 
 export function writer(root, compress, refresh, row, cancel) {
-  root.innerHTML = `<details><summary>여행기 쓰기</summary><form><fieldset>
-    <label>여행 지역<input name="region" placeholder="예) 강원 강릉시" required maxlength="40"></label>
+  root.innerHTML = `<details><summary>글쓰기</summary><form><fieldset>
+    <label>카테고리<select name="board">${Object.entries(boards).map(([id,name]) => `<option value="${id}">${name}</option>`).join("")}</select></label>
+    <label>지역<input name="region" placeholder="예) 강원 강릉시" required maxlength="40"></label>
+    <label>주소 (선택)<input name="address" maxlength="200" placeholder="예) 강원 강릉시 창해로 514"></label>
+    <label>지도 공유 링크 (선택)<input name="mapUrl" type="url" maxlength="2048" pattern="https://.+" placeholder="https://" title="https://로 시작하는 지도 링크를 입력하세요."></label>
+    <p>주소를 입력하면 게시글에서 구글 지도를 펼쳐 볼 수 있습니다. 공유 링크를 비우면 네이버 지도에서 주소를 검색합니다.</p>
     <label>제목<input name="title" required maxlength="80"></label>
     <label>카드 요약 (선택)<input name="summary" maxlength="100" placeholder="비워 두면 본문 앞부분이 표시됩니다."></label>
     <div>여행 이야기 · 최대 3,000자</div>
@@ -159,6 +178,12 @@ export function writer(root, compress, refresh, row, cancel) {
     add = form.querySelector("button"),
     status = form.querySelector("output"),
     photos = new WeakMap();
+  const board = row ? row.board || "travel" : currentBoard();
+  if (board) {
+    form.elements.board.value = board;
+    form.elements.board.disabled = true;
+    if (!row) root.querySelector("summary").textContent = boards[board] + " 글쓰기";
+  }
   let caret, beside, cover;
   const pictures = () => [...body.querySelectorAll(".story-photo")];
   function count() {
@@ -628,6 +653,8 @@ export function writer(root, compress, refresh, row, cancel) {
     root.querySelector("details").open = true;
     root.querySelector("summary").textContent = "여행기 수정";
     form.elements.region.value = row.region;
+    form.elements.address.value = row.address || "";
+    form.elements.mapUrl.value = row.mapUrl || "";
     form.elements.title.value = row.title;
     form.elements.summary.value = row.summary || "";
     for (const part of storyParts(row)) {
@@ -693,6 +720,7 @@ export function writer(root, compress, refresh, row, cancel) {
       return;
     }
     const data = new FormData(form);
+    data.set("board", form.elements.board.value);
     data.set("layout", "inline");
     data.set("coverIndex", String(Math.max(0, pictures().indexOf(cover))));
     data.set("content", content);
@@ -717,6 +745,7 @@ export function writer(root, compress, refresh, row, cancel) {
         return;
       }
       form.reset();
+      if (board) form.elements.board.value = board;
       reset();
       status.textContent = "저장했습니다.";
       await refresh();
