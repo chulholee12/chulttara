@@ -79,17 +79,29 @@ export function journal(account, current) {
     open.className = "card-open";
     open.setAttribute("aria-haspopup", "dialog");
     open.innerHTML = storyCard(row);
-    article.append(open);
-    open.onclick = () => {
+    const reply = document.createElement("button");
+    reply.className = "story-reply";
+    reply.type = "button";
+    reply.setAttribute("aria-haspopup", "dialog");
+    function updateReply() {
+      reply.textContent = "댓글 " + (row.commentCount || 0) + "개 · 댓글 쓰기";
+      reply.setAttribute("aria-label", row.title + " 게시물 " + reply.textContent);
+    }
+    updateReply();
+    article.append(open, reply);
+    open.onclick = () => showStory(false);
+    reply.onclick = () => showStory(true);
+    function showStory(jumpToComments) {
       const display = document.createElement("div");
       display.className = "story-reading";
       const actions = document.createElement("div");
       actions.className = "reader-actions";
       actions.append(shareButton(row));
-      content.replaceChildren(display, actions, comments(row.id, false, delta => {
+      const discussion = comments(row.id, false, delta => {
         row.commentCount = Math.max(0, (row.commentCount || 0) + delta);
-        open.innerHTML = storyCard(row);
-      }));
+        updateReply();
+      });
+      content.replaceChildren(display, actions, discussion);
       function render() {
         display.innerHTML = `<div class="meta">${esc(row.region)} · ${storyDate(row)}</div><h2 id="storyTitle">${esc(row.title)}</h2>${storyBody(row)}`;
       }
@@ -112,6 +124,7 @@ export function journal(account, current) {
       if (row.removable) {
         const button = document.createElement("button");
         button.className = "outline";
+            updateReply();
         button.textContent = "삭제";
         button.onclick = async () => {
           if (!confirm("글과 댓글, 첨부 파일을 영구 삭제할까요?")) return;
@@ -127,7 +140,12 @@ export function journal(account, current) {
       }
       reader.showModal();
       reader.scrollTop = 0;
-    };
+      if (jumpToComments) {
+        discussion.tabIndex = -1;
+        discussion.focus();
+        discussion.scrollIntoView();
+      }
+    }
     return article;
   }
 

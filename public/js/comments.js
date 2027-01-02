@@ -10,6 +10,7 @@ export function comments(id, hidden = false, onChange = () => {}) {
     <p role="status"></p><div></div><button class="outline" hidden>이전 댓글 보기</button>`;
   const [, form, login, status, list, more] = section.children;
   const [input, submit] = form.children;
+  login.href = "/auth/?comment=" + encodeURIComponent(id);
   let cursor;
   async function load(before) {
     more.disabled = true;

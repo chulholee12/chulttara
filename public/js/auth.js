@@ -1,4 +1,10 @@
 import { $, api, signIn } from "./common.js";
+import { storyPath } from "./story.js";
+
+const post = new URLSearchParams(location.search).get("comment");
+const destination = /^\d{13}-[a-f0-9-]{36}$/.test(post)
+  ? storyPath(post) + "#comments"
+  : undefined;
 const form = $("credentials"),
   fields = form.elements,
   notice = $("notice"),
@@ -64,7 +70,7 @@ mode();
 window.onhashchange = mode;
 api("session")
   .then((s) => {
-    if (s.user && !token) location.replace("/");
+    if (s.user && !token) location.replace(destination || "/");
     recoveryEnabled = s.recoveryEnabled !== false;
     if (route === "forgot" && !recoveryEnabled) mode();
     $("access").hidden = !s.access;
@@ -83,7 +89,7 @@ form.onsubmit = async (e) => {
   try {
     if (action === "signin") {
       try {
-        await signIn(fields.email.value.trim(), password);
+        await signIn(fields.email.value.trim(), password, destination);
       } catch (error) {
         notice.textContent = error.message;
       }
@@ -109,7 +115,7 @@ form.onsubmit = async (e) => {
     const result = await response.json();
     if (action !== route) return;
     if (response.ok && (token || action === "signup")) {
-      history.replaceState(null, "", "/auth/");
+      history.replaceState(null, "", destination ? "/auth/?comment=" + post : "/auth/");
       mode();
       (action === "signup" ? fields.password : fields.email).focus();
     }

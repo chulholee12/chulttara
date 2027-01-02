@@ -13,7 +13,14 @@ export function shareButton(row) {
 
 const slot = document.getElementById("articleShare");
 if (slot) {
-  slot.parentElement.after(comments(slot.dataset.id));
+  const discussion = comments(slot.dataset.id);
+  discussion.id = "comments";
+  discussion.tabIndex = -1;
+  slot.parentElement.after(discussion);
+  if (location.hash === "#comments") {
+    discussion.focus();
+    discussion.scrollIntoView();
+  }
   slot.replaceWith(shareButton({ id: slot.dataset.id }));
 }
 

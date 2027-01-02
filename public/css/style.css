@@ -1092,6 +1092,10 @@ iframe {
 
 #stories {width:100%}
 #entries {margin:20px 0}
+#entries .card {display:flex;flex-direction:column}
+.story-reply {background:white;border:0;text-align:left;margin-top:auto;padding:13px 17px;border-top:1px solid var(--line);color:var(--green);font-weight:700;font-size:14px}
+.story-reply:hover {background:var(--mint)}
+#comments {scroll-margin-top:90px}
 #entries .photo {object-fit:cover;border-radius:0}
 #entries .story-placeholder {display:grid;align-content:center;justify-items:center;gap:8px;background:var(--mint);color:var(--green);font-weight:700}
 #entries :is(h3,p,.meta) {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:normal}
