@@ -414,11 +414,16 @@ test("계절 사진과 여행기 저장 및 권한", async (t) => {
       assert.equal(row.board, board);
       assert.match(storyBody(row), /강릉 &lt;해변&gt;/);
       assert.ok(storyBody(row).includes(encodeURIComponent(draft.address)));
+      assert.match(storyBody(row), /<iframe .*www\.google\.com\/maps/);
+      assert.doesNotMatch(storyBody(row), /<details/);
       const mapUrl = "https://naver.me/example";
       const edit = { ...draft, id: row.id, address: "", mapUrl };
       const updated = await (await call("stories", "member", edit)).json();
       assert.equal(updated.address, "");
       assert.ok(storyBody(updated).includes(mapUrl));
+      await call("stories", "member", { ...edit, mapUrl: "" });
+      const [cleared] = await (await call("stories?board=" + board, "member")).json();
+      assert.doesNotMatch(storyBody(cleared), /story-location/);
       await call("remove-story", "member", { id: row.id });
     }
   });

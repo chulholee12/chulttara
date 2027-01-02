@@ -1117,29 +1117,6 @@ iframe {
 #writer {scroll-margin-top:125px}
 #writer summary {color:var(--green);padding-block:12px}
 
-.story-location {
-  margin-block: 1.5rem;
-  padding: 1rem;
-  border: 1px solid #8885;
-  border-radius: 12px;
-  overflow-wrap: anywhere;
-}
-.story-location details {
-  margin-block: 0.75rem;
-}
-.story-location summary {
-  cursor: pointer;
-}
-.story-location iframe {
-  display: block;
-  width: 100%;
-  height: 280px;
-  margin-top: 0.5rem;
-  border: 0;
-}
-
-.category-intro .row :is(input,select) {min-width:0;max-width:100%;padding:10px;border:1px solid var(--line);border-radius:12px;background:white;color:inherit;font:inherit}
-.category-intro .row input {width:180px}
 .category-menu {position:relative}
 .navlinks .category-menu summary {
   display:flex;
@@ -1187,3 +1164,22 @@ iframe {
 .article-page h1 {font-size:clamp(1.6rem,4vw,2.25rem);line-height:1.4;word-break:keep-all}
 .article-page .story-reading {margin-bottom:32px;font-size:1.08rem}
 .category-intro .featured-link {margin-top:14px;text-decoration:underline;text-underline-offset:4px}
+
+.location-editor, .story-location {
+  margin:16px 0;
+  padding:16px;
+  border:1px solid var(--line);
+  border-radius:14px;
+  background:#f3f8f5;
+  overflow-wrap:anywhere;
+  text-align:left;
+}
+.location-editor strong, .story-location strong {display:block;color:var(--green);margin-bottom:12px}
+.location-editor small {font-weight:400}
+.location-editor p {font-size:14px;margin:0 0 14px;color:var(--muted)}
+.location-editor input {min-width:0}
+.location-editor .location-clear[hidden] {display:none}
+.location-show:disabled {opacity:.55;cursor:default}
+.location-preview .story-location {padding:0;border:none;margin-bottom:0}
+.story-location iframe {display:block;width:100%;height:clamp(215px,35vh,340px);margin:10px 0;border:0;border-radius:10px;background:white}
+.story-location a {display:inline-block;padding:10px 12px 10px 0;color:var(--green);text-decoration:underline;text-underline-offset:4px}

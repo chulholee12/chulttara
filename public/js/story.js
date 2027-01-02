@@ -78,16 +78,48 @@ export function storyCard(row) {
 }
 
 function storyLocation({ address, mapUrl }) {
-  if (!address && !mapUrl) return "";
+  const link = mapUrl && /^https:\/\//i.test(mapUrl) && URL.canParse(mapUrl) ? mapUrl : "";
+  if (!address && !link) return "";
   const query = encodeURIComponent(address || "");
-  const link = mapUrl || "https://map.naver.com/p/search/" + query;
-  return `<section class="story-location">
+  return `<section class="story-location" aria-label="게시글 위치">
     ${address ? `<strong>${esc(address)}</strong>
-      <details><summary>지도 보기</summary>
-        <iframe loading="lazy" title="주소 검색 지도" src="https://www.google.com/maps?q=${query}&amp;output=embed"></iframe>
-      </details>` : ""}
-    <a href="${esc(link)}" target="_blank" rel="noopener noreferrer">${mapUrl ? "공유 지도 열기" : "네이버 지도에서 길찾기"} ↗</a>
+      <iframe loading="lazy" title="${esc(address)} 위치 지도" src="https://www.google.com/maps?q=${query}&amp;hl=ko&amp;output=embed"></iframe>
+      <a href="https://map.naver.com/p/search/${query}" target="_blank" rel="noopener noreferrer">네이버 지도에서 보기</a>` : ""}
+    ${link ? `<a href="${esc(link)}" target="_blank" rel="noopener noreferrer">공유 지도 열기</a>` : ""}
   </section>`;
+}
+
+function setupLocation(form, row) {
+  const { address, mapUrl } = form.elements;
+  const preview = form.querySelector(".location-preview");
+  const clear = form.querySelector(".location-clear");
+  const show = form.querySelector(".location-show");
+  function update() {
+    preview.replaceChildren();
+    clear.hidden = show.disabled = !address.value.trim() && !mapUrl.value.trim();
+  }
+  function render() {
+    if (!mapUrl.reportValidity()) return;
+    preview.innerHTML = storyLocation({ address: address.value.trim(), mapUrl: mapUrl.value.trim() });
+  }
+  address.value = row?.address || "";
+  mapUrl.value = row?.mapUrl || "";
+  address.oninput = mapUrl.oninput = update;
+  address.onkeydown = event => {
+    if (event.key === "Enter" && !event.isComposing) {
+      event.preventDefault();
+      render();
+    }
+  };
+  show.onclick = render;
+  clear.onclick = () => {
+    address.value = mapUrl.value = "";
+    update();
+    address.focus();
+  };
+  form.addEventListener("reset", () => queueMicrotask(update));
+  update();
+  if (row) render();
 }
 
 export function storyBody(row) {
@@ -166,9 +198,15 @@ export function writer(root, compress, refresh, row, cancel) {
   root.innerHTML = `<details><summary>글쓰기</summary><form><fieldset>
     <label>카테고리<select name="board">${Object.entries(boards).map(([id,name]) => `<option value="${id}">${name}</option>`).join("")}</select></label>
     <label>지역<input name="region" placeholder="예) 강원 강릉시" required maxlength="40"></label>
-    <label>주소 (선택)<input name="address" maxlength="200" placeholder="예) 강원 강릉시 창해로 514"></label>
-    <label>지도 공유 링크 (선택)<input name="mapUrl" type="url" maxlength="2048" pattern="https://.+" placeholder="https://" title="https://로 시작하는 지도 링크를 입력하세요."></label>
-    <p>주소를 입력하면 게시글에서 구글 지도를 펼쳐 볼 수 있습니다. 공유 링크를 비우면 네이버 지도에서 주소를 검색합니다.</p>
+    <div class="location-editor">
+      <strong>위치 · 지도 첨부 <small>(선택)</small></strong>
+      <label>주소 또는 장소명<input name="address" maxlength="200" placeholder="예) 부산 동구 중앙대로 206 또는 부산역"></label>
+      <p>장소를 입력하면 게시글에 지도가 표시됩니다. 미리보기에서 위치를 확인하세요.</p>
+      <label>지도 공유 링크 (선택)<input name="mapUrl" type="url" maxlength="2048" pattern="https://.+" placeholder="네이버 지도·카카오맵 등 https:// 링크" title="https://로 시작하는 링크를 입력하세요."></label>
+      <button type="button" class="outline location-show">지도 미리보기</button>
+      <button type="button" class="outline location-clear">위치 삭제</button>
+      <div class="location-preview" aria-live="polite"></div>
+    </div>
     <label>제목<input name="title" required maxlength="80"></label>
     <label>카드 요약 (선택)<input name="summary" maxlength="100" placeholder="비워 두면 본문 앞부분이 표시됩니다."></label>
     <div>여행 이야기 · 최대 3,000자</div>
@@ -183,9 +221,10 @@ export function writer(root, compress, refresh, row, cancel) {
     fieldset = form.querySelector("fieldset"),
     body = form.querySelector(".story-body"),
     picker = form.querySelector("[type=file]"),
-    add = form.querySelector("button"),
+    add = picker.nextElementSibling,
     status = form.querySelector("output"),
     photos = new WeakMap();
+  setupLocation(form, row);
   const board = row ? row.board || "rest" : currentBoard();
   if (board) {
     form.elements.board.value = board;
@@ -661,8 +700,6 @@ export function writer(root, compress, refresh, row, cancel) {
     root.querySelector("details").open = true;
     root.querySelector("summary").textContent = "여행기 수정";
     form.elements.region.value = row.region;
-    form.elements.address.value = row.address || "";
-    form.elements.mapUrl.value = row.mapUrl || "";
     form.elements.title.value = row.title;
     form.elements.summary.value = row.summary || "";
     for (const part of storyParts(row)) {
